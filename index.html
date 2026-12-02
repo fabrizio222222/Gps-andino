@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f4d3a" />
+  <title>GPSAndino — Alquileres en la Comarca Andina</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">▲</span>
+      <div>
+        <h1>GPSAndino</h1>
+        <p>El Bolsón · El Hoyo · Lago Puelo · Epuyén</p>
+      </div>
+    </div>
+    <span class="badge-proto">Prototipo</span>
+  </header>
+
+  <section class="filters" aria-label="Filtros">
+    <div class="chip-row" id="f-localidad" role="radiogroup" aria-label="Localidad"></div>
+    <div class="chip-row" id="f-modalidad" role="radiogroup" aria-label="Modalidad"></div>
+    <div class="chip-row">
+      <button class="chip toggle" data-flag="disponible" aria-pressed="false">✓ Solo disponibles</button>
+      <button class="chip toggle" data-flag="mascotas" aria-pressed="false">🐾 Mascotas</button>
+      <button class="chip toggle" data-flag="wifi" aria-pressed="false">📶 Wi-Fi</button>
+    </div>
+  </section>
+
+  <main class="layout">
+    <div id="map" aria-label="Mapa de alojamientos"></div>
+    <section class="results">
+      <div class="results-head">
+        <strong id="count"></strong>
+        <button id="reset" class="link">Limpiar filtros</button>
+      </div>
+      <ul id="cards" class="cards"></ul>
+      <p id="empty" class="empty" hidden>No hay alojamientos con esos filtros.</p>
+    </section>
+  </main>
+
+  <!-- Panel de prueba -->
+  <aside class="testpanel" id="testpanel">
+    <button class="testpanel-tab" id="testpanel-tab" aria-expanded="true">🧪 Modo prueba</button>
+    <div class="testpanel-body">
+      <p id="test-nombre"><strong>Cargando…</strong></p>
+      <label class="switch">
+        <input type="checkbox" id="toggle-arrayanes" disabled />
+        <span class="slider"></span>
+        <span id="toggle-label">—</span>
+      </label>
+      <p class="sync" id="sync-estado">Conectando con Supabase…</p>
+    </div>
+  </aside>
+
+  <!-- Detalle -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <article class="sheet" id="sheet" aria-modal="true" role="dialog" hidden></article>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="supabaseClient.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
