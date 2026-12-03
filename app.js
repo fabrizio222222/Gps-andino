@@ -391,7 +391,11 @@ const ratingTexto = cantResenas > 0
     const estado = p.disponible
       ? `<span class="tag estado-ok">● Disponible</span>`
       : `<span class="tag estado-no">● Ocupado${p.libreDesde ? " · libre desde " + p.libreDesde : ""}</span>`;
-
+const telLimpio = String(p.whatsapp || p.telefono || "").replace(/\D/g, "");
+const mensaje = `Hola, vi "${p.nombre}" (${p.localidad}) en GPSAndino y quería consultar disponibilidad.`;
+const whatsappUrl = telLimpio
+  ? `https://wa.me/${telLimpio}?text=${encodeURIComponent(mensaje)}`
+  : "";
     sheet.innerHTML = `
       <div class="sheet-hero" style="background:${p.color}">${emoji(p)}
         <button class="sheet-close" aria-label="Cerrar" data-cerrar>✕</button>
@@ -402,6 +406,7 @@ const ratingTexto = cantResenas > 0
         <h2>${p.nombre}</h2>
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
+        ${whatsappUrl ? `<a class="btn" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>` : ""}
         <p>${p.descripcion}</p>
         ${reglas}
 
