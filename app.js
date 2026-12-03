@@ -30,6 +30,7 @@
       r,
       id: String(r.id),
       ficticio: !!r.is_test_property,
+      whatsapp: r.whatsapp ?? "",
       nombre: esc(r.name),
       duenio: esc(r.owner_name),
       localidad: esc(r.locality),
