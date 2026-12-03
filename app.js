@@ -570,7 +570,7 @@
       <div class="fila" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
         <button class="btn sec" id="volver">Editar</button>
         <button class="btn" id="copiar">Copiar mensaje</button>
-      </div>
+      </div>`;
      
     $("#msg-preview").textContent = texto;
     $("#copiar").addEventListener("click", async () => {
