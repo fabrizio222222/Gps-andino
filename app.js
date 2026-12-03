@@ -522,7 +522,7 @@
         <button class="btn sec" id="volver">Editar</button>
         <button class="btn" id="copiar">Copiar mensaje</button>
       </div>
-      <p class="card-loc" style="margin-top:8px">Prototipo: no se envía nada. En producción se mandará por WhatsApp al dueño.</p>`;
+     
     $("#msg-preview").textContent = texto;
     $("#copiar").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }
