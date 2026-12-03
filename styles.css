@@ -227,3 +227,29 @@ button { font: inherit; cursor: pointer; }
   transition: transform .25s; max-width: 90vw; text-align: center;
 }
 .toast.visible { transform: translate(-50%, 0); }
+
+/* Enlace del encabezado (Soy dueño / Mi panel) */
+.topbar-acciones { display: flex; align-items: center; gap: 8px; }
+.topbar-link {
+  color: #fff; font-size: .8rem; font-weight: 600; text-decoration: none;
+  padding: 5px 10px; border-radius: 99px; background: rgba(255,255,255,.16);
+  border: 1px solid rgba(255,255,255,.3); white-space: nowrap;
+}
+.topbar-link:hover { background: rgba(255,255,255,.26); }
+
+/* Vistas protegidas (#ingresar, #duenio, #admin): reemplazan al catálogo */
+.vista-panel { flex: 1; overflow-y: auto; }
+body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { display: none; }
+.panel { max-width: 860px; margin: 0 auto; padding: 14px 14px 60px; }
+.panel-angosto { max-width: 440px; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.panel-head h2 { margin: 6px 0 2px; font-size: 1.3rem; }
+.panel-tabs, .panel-filtros { padding: 0 0 10px; }
+.chip[aria-selected="true"] { background: var(--bosque); color: #fff; border-color: var(--bosque); }
+.panel-card { display: block; }
+.consulta.es-nueva { border-color: #e0b84a; }
+.consulta-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.consulta-top select { font: inherit; font-size: .85rem; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
+.consulta-datos { margin: 6px 0 0; font-size: .85rem; }
+.consulta-com { margin: 6px 0 0; font-size: .85rem; white-space: pre-wrap; background: #f4f1eb; border-radius: 8px; padding: 6px 8px; }
+.aviso-mini { font-size: .8rem; color: #8a6200; margin: 6px 0 0; }

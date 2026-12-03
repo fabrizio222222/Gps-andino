@@ -37,7 +37,7 @@ if (!fs.existsSync(SUPABASE_UMD)) {
   process.exit(1);
 }
 
-const ARCHIVOS = ["index.html", "styles.css", "app.js", "data.js", "supabaseClient.js"];
+const ARCHIVOS = ["index.html", "styles.css", "app.js", "data.js", "supabaseClient.js", "auth.js", "owner.js"];
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, "vendor"), { recursive: true });

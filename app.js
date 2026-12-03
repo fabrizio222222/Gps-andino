@@ -360,9 +360,79 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && detalleId) cerrarDetalle(); });
   window.addEventListener("hashchange", rutear);
   function rutear() {
+    const vista = (location.hash.match(/^#(ingresar|duenio|admin)$/) || [])[1];
+    if (vista) {
+      if (detalleId) cerrarDetalle();
+      mostrarVista(vista);
+      return;
+    }
+    if (vistaPanel) ocultarVista();
     const m = location.hash.match(/^#p\/(.+)$/);
     if (m && getProp(m[1])) abrirDetalle(m[1]);
     else if (detalleId) cerrarDetalle();
+  }
+
+  // ---------- Vistas protegidas (dueño / admin) ----------
+  // owner.js decide qué mostrar según la sesión y el rol; el catálogo solo se oculta.
+  const panelEl = $("#vista-panel");
+  let vistaPanel = null;
+  function mostrarVista(vista) {
+    vistaPanel = vista;
+    document.body.classList.add("en-panel");
+    panelEl.hidden = false;
+    panelEl.scrollTop = 0;
+    if (window.gpsOwner) window.gpsOwner.mostrar(vista, panelEl);
+  }
+  function ocultarVista() {
+    vistaPanel = null;
+    if (window.gpsOwner) window.gpsOwner.ocultar();
+    panelEl.hidden = true;
+    panelEl.innerHTML = "";
+    document.body.classList.remove("en-panel");
+    map.invalidateSize();
+    refrescarDisponibilidad(); // el dueño pudo cambiar algo en su panel
+  }
+
+  async function refrescarDisponibilidad() {
+    if (!sb || !propiedades.length) return;
+    const { data, error } = await sb.from("properties").select("id, is_available");
+    if (error) { console.error("No se pudo refrescar la disponibilidad:", error); return; }
+    let cambio = false;
+    for (const fila of data) {
+      const p = getProp(String(fila.id));
+      if (p && p.disponible !== !!fila.is_available) {
+        p.disponible = !!fila.is_available;
+        p.r.is_available = p.disponible;
+        cambio = true;
+      }
+    }
+    if (!cambio) return;
+    syncSwitch();
+    render();
+    if (detalleId) renderDetalle();
+  }
+
+  // Enlace del encabezado según la sesión
+  function actualizarLinkDuenio(est) {
+    const a = $("#link-duenio");
+    if (!a) return;
+    if (est.role === "admin") { a.textContent = "Admin"; a.href = "#admin"; }
+    else if (est.role === "owner") { a.textContent = "Mi panel"; a.href = "#duenio"; }
+    else { a.textContent = "Soy dueño"; a.href = "#duenio"; }
+  }
+  if (window.gpsAuth) {
+    window.gpsAuth.onCambio(actualizarLinkDuenio);
+    window.gpsAuth.listo.then(actualizarLinkDuenio);
+  }
+
+  // Vuelta del enlace mágico: ?ir=duenio&code=… → #duenio.
+  // Se espera a gpsAuth.listo para que supabase-js consuma el ?code= antes de limpiar la URL.
+  {
+    const ir = new URLSearchParams(location.search).get("ir");
+    if (ir && /^(duenio|admin)$/.test(ir)) {
+      const irA = () => { history.replaceState(null, "", `${location.pathname}#${ir}`); rutear(); };
+      if (window.gpsAuth) window.gpsAuth.listo.then(irA); else irA();
+    }
   }
 
   function hoyISO(offset = 0) {
@@ -436,6 +506,7 @@
         <label>Personas<input type="number" name="personas" min="1" max="20" value="2" required></label>
         <label>Tu nombre<input type="text" name="nombre" placeholder="Ej: Laura" required></label>
       </div>
+      <label>Tu WhatsApp o email (opcional, para que el dueño te responda)<input type="text" name="contacto" maxlength="120" autocomplete="tel" placeholder="Ej: 294 412-3456"></label>
       <label class="check"><input type="checkbox" name="mascota"> Viajo con mascota</label>
       <label>Comentario (opcional)<textarea name="comentario" rows="2" placeholder="Horario de llegada, preguntas…"></textarea></label>
       <div class="resumen" id="resumen"></div>
@@ -484,18 +555,45 @@
     form.addEventListener("input", actualizar);
     actualizar();
 
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const { d, errores, calc } = leerForm(form, p);
       if (!d.nombre.trim()) errores.unshift("Escribí tu nombre.");
       if (errores.length) { form.querySelector("#err").textContent = errores[0]; return; }
-      mostrarMensaje(p, d, calc);
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      btn.textContent = "Enviando…";
+      const guardada = await guardarConsulta(p, d, calc);
+      mostrarMensaje(p, d, calc, guardada);
     });
+  }
+
+  // Registra la consulta en public.inquiries para el panel del dueño.
+  // El turista no puede leerla de vuelta (RLS), por eso no se pide .select().
+  // Si falla, la consulta sigue disponible para copiar y enviar a mano.
+  async function guardarConsulta(p, d, calc) {
+    if (!sb) return false;
+    const dia = p.modalidad === "dia";
+    const fila = {
+      property_id: p.r.id,
+      guest_name: d.nombre.trim().slice(0, 80),
+      guest_contact: (d.contacto || "").trim().slice(0, 120) || null,
+      start_date: d.desde,
+      end_date: dia ? d.hasta : null,
+      months: dia ? null : calc.meses,
+      guests: Number(d.personas),
+      with_pet: !!d.mascota,
+      guarantee: dia ? null : d.garantia,
+      comment: (d.comentario || "").trim().slice(0, 1000) || null,
+    };
+    const { error } = await sb.from("inquiries").insert(fila);
+    if (error) { console.error("No se pudo registrar la consulta:", error); return false; }
+    return true;
   }
 
   function fechaAR(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
 
-  function mostrarMensaje(p, d, calc) {
+  function mostrarMensaje(p, d, calc, guardada) {
     const r = p.r; // texto original (sin escapar): el mensaje se muestra con textContent
     const lineas = [
       `Hola ${(r.owner_name || "").split(" ")[0]}, te escribo desde GPSAndino 👋`,
@@ -505,6 +603,7 @@
         ? `📅 Ingreso: ${fechaAR(d.desde)} (${r.checkin_time}) · Egreso: ${fechaAR(d.hasta)} (${r.checkout_time})\n🌙 ${calc.noches} noches`
         : `📅 Desde: ${fechaAR(d.desde)} · ${calc.meses} meses\n📄 Garantía: ${d.garantia}`,
       `👥 Personas: ${d.personas}`,
+      ...((d.contacto || "").trim() ? [`📱 Contacto: ${d.contacto.trim()}`] : []),
       `🐾 Mascota: ${d.mascota ? "Sí" : "No"}`,
       p.modalidad === "dia"
         ? `💰 Total estimado: ${fmt(calc.total)} · Seña ${p.senia}%: ${fmt(calc.senia)}`
@@ -516,13 +615,16 @@
     const texto = lineas.join("\n");
 
     $("#consulta").innerHTML = `
-      <p style="margin:0 0 8px">✅ Consulta lista. Así le llegaría al dueño:</p>
+      <p style="margin:0 0 8px">${guardada
+        ? "✅ Consulta enviada: el dueño la ve en su panel. También podés copiar el mensaje:"
+        : "✅ Consulta lista. Así le llegaría al dueño:"}</p>
+      ${guardada ? "" : `<p class="aviso-mini">No se pudo registrar en el sistema: copiá el mensaje y envialo vos.</p>`}
       <div class="msg-preview" id="msg-preview"></div>
       <div class="fila" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-        <button class="btn sec" id="volver">Editar</button>
+        <button class="btn sec" id="volver">${guardada ? "Nueva consulta" : "Editar"}</button>
         <button class="btn" id="copiar">Copiar mensaje</button>
       </div>
-      <p class="card-loc" style="margin-top:8px">Prototipo: no se envía nada. En producción se mandará por WhatsApp al dueño.</p>`;
+      <p class="card-loc" style="margin-top:8px">Prototipo: todavía no se envía por WhatsApp.</p>`;
     $("#msg-preview").textContent = texto;
     $("#copiar").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }

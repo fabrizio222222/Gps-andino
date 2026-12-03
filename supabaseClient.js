@@ -10,6 +10,14 @@
     return;
   }
   window.gpsSupabase = window.supabase.createClient(url, key, {
-    auth: { persistSession: false },
+    // Sesión del dueño/admin: se guarda en el navegador y se renueva sola.
+    // PKCE: el enlace mágico vuelve con ?code=… (no choca con el router por #hash).
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      flowType: "pkce",
+      storageKey: "gpsandino-auth",
+    },
   });
 })();

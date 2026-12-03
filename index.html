@@ -17,7 +17,10 @@
         <p>El Bolsón · El Hoyo · Lago Puelo · Epuyén</p>
       </div>
     </div>
-    <span class="badge-proto">Prototipo</span>
+    <div class="topbar-acciones">
+      <a class="topbar-link" id="link-duenio" href="#duenio">Soy dueño</a>
+      <span class="badge-proto">Prototipo</span>
+    </div>
   </header>
 
   <section class="filters" aria-label="Filtros">
@@ -41,6 +44,9 @@
       <p id="empty" class="empty" hidden>No hay alojamientos con esos filtros.</p>
     </section>
   </main>
+
+  <!-- Vistas protegidas: #ingresar, #duenio, #admin (owner.js) -->
+  <section class="vista-panel" id="vista-panel" hidden></section>
 
   <!-- Panel de prueba -->
   <aside class="testpanel" id="testpanel">
@@ -66,7 +72,9 @@
   <script src="config.js"></script>
   <script src="vendor/supabase.js"></script>
   <script src="supabaseClient.js"></script>
+  <script src="auth.js"></script>
   <script src="data.js"></script>
+  <script src="owner.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
