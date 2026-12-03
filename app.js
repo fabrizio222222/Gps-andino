@@ -537,72 +537,8 @@
     $("#volver").addEventListener("click", renderDetalle);
   }
 
-  // ---------- Interruptor de prueba ----------
-  const sw = $("#toggle-arrayanes");
-  const swLabel = $("#toggle-label");
-  const panel = $("#testpanel");
-  $("#testpanel-tab").addEventListener("click", () => {
-    panel.classList.toggle("cerrado");
-    $("#testpanel-tab").setAttribute("aria-expanded", !panel.classList.contains("cerrado"));
-  });
-  const syncEstado = $("#sync-estado");
-  function setSync(texto, tipo) {
-    syncEstado.textContent = texto;
-    syncEstado.className = `sync ${tipo || ""}`;
-  }
-  function syncSwitch() {
-    const p = getProp(FICTICIO_ID);
-    if (!p) return;
-    sw.checked = p.disponible;
-    swLabel.textContent = p.disponible ? "Disponible" : "Ocupado";
-  }
-
-  sw.addEventListener("change", async () => {
-    const p = getProp(FICTICIO_ID);
-    const nuevo = sw.checked;
-    const etiqueta = nuevo ? "Disponible" : "Ocupado";
-    sw.disabled = true;
-    swLabel.textContent = etiqueta;
-    setSync("Guardando en Supabase…", "guardando");
-
-    // Se guarda primero; la interfaz cambia solo si la base confirma.
-    const { data, error } = await sb
-      .from("properties")
-      .update({ is_available: nuevo })
-      .eq("id", p.r.id)
-      .select("is_available")
-      .maybeSingle();
-    sw.disabled = false;
-
-    if (error || !data || data.is_available !== nuevo) {
-      console.error("No se pudo guardar is_available:", error || "sin filas actualizadas (¿política RLS?)");
-      syncSwitch(); // vuelve al estado anterior
-      setSync("✕ No se pudo guardar. Probá de nuevo.", "error");
-      toast("✕ Error al guardar en Supabase: no se cambió nada");
-      return;
-    }
-
-    p.disponible = data.is_available;
-    p.r.is_available = data.is_available;
-    syncSwitch();
-    render();
-    if (detalleId === FICTICIO_ID) renderDetalle();
-    const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    setSync(`✓ Guardado en Supabase · ${hora}`, "ok");
-
-    const corto = p.r.name;
-    const oculto = !pasaFiltros(p);
-    if (oculto) {
-      toast(`✓ Guardado: ${corto} → ${etiqueta} (oculto por los filtros activos)`);
-    } else {
-      toast(`✓ Guardado: ${corto} → ${etiqueta}`);
-      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 12), { duration: 0.5 });
-      setTimeout(() => {
-        const el = document.querySelector(`[data-pin="${p.id}"]`);
-        if (el) { el.classList.remove("pulso"); void el.offsetWidth; el.classList.add("pulso"); }
-      }, 550);
-    }
-  });
+  
+ 
 
   let toastTimer;
   function toast(msg) {
@@ -624,23 +560,12 @@
     $("#count").textContent = "Sin conexión";
     $("#empty").hidden = false;
     $("#empty").textContent = "No se pudieron cargar los alojamientos desde Supabase. Revisá la consola y .env.local.";
-    $("#test-nombre").innerHTML = "<strong>Sin datos</strong>";
-    setSync("✕ No se pudo conectar con Supabase", "error");
+  
     return;
   }
 
   propiedades.forEach(crearMarker);
-  const prueba = propiedades.find((p) => p.ficticio);
-  if (prueba) {
-    FICTICIO_ID = prueba.id;
-    $("#test-nombre").innerHTML = `<strong>${prueba.nombre}</strong><br><small>Dueño de prueba: ${prueba.duenio}</small>`;
-    sw.disabled = false;
-    syncSwitch();
-    setSync("Conectado a Supabase", "ok");
-  } else {
-    $("#test-nombre").innerHTML = "<strong>No hay propiedad de prueba</strong><br><small>Marcá una con is_test_property = true</small>";
-    setSync("", "");
-  }
+  
 
   render({ encuadrar: false });
   if (propiedades.length) map.fitBounds(L.latLngBounds(propiedades.map((p) => [p.lat, p.lng])).pad(0.2));
