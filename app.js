@@ -260,6 +260,11 @@
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
       p.wifi ? `<span class="tag">📶 ${p.wifiDetalle}</span>` : "",
     ].join("");
+    const cantResenas = Number(p.total_resenas || 0);
+const promedio = Number(p.estrellas_promedio || 0);
+const ratingTexto = cantResenas > 0
+  ? `★ ${promedio.toFixed(1)} (${cantResenas})`
+  : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
     <div class="thumb" style="background:${p.color}">
       ${p.imagenes_url
@@ -270,7 +275,7 @@
 
       <div class="card-body">
         <h3>${p.nombre}</h3>
-        <p class="card-loc">${p.localidad} · ${p.paraje}</p>
+        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p></p>
         <div class="card-tags">${tags}</div>
         <div class="card-foot">
           <div class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></div>
