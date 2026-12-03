@@ -42,9 +42,7 @@ if (!fs.existsSync(SUPABASE_UMD)) {
   process.exit(1);
 }
 
-const ARCHIVOS = ["index.html", "styles.css", "app.js", "data.js", "supabaseClient.js"];
-
-fs.rmSync(DIST, { recursive: true, force: true });
+const ARCHIVOS = ["index.html", "terminos.html", "styles.css", "app.js", "data.js", "supabaseClient.js"];
 fs.mkdirSync(path.join(DIST, "vendor"), { recursive: true });
 for (const f of ARCHIVOS) fs.copyFileSync(path.join(ROOT, f), path.join(DIST, f));
 fs.copyFileSync(SUPABASE_UMD, path.join(DIST, "vendor/supabase.js"));
