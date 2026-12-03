@@ -407,7 +407,7 @@ const whatsappUrl = telLimpio
         <h2>${p.nombre}</h2>
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
-        ${whatsappUrl ? `<a class="btn" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>` : ""}
+       ${whatsappUrl ? `<label style="display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;"><input type="checkbox" onchange="const a=this.closest('div,form,section,article')?.querySelector('a[href*=\\'wa.me\\']')||document.querySelector('a[href*=\\'wa.me\\']'); if(a){a.style.pointerEvents=this.checked?'auto':'none';a.style.opacity=this.checked?'1':'0.45';a.setAttribute('aria-disabled',String(!this.checked));}"><span>Cumplo con los requisitos</span></label><a class="btn" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" style="pointer-events:none;opacity:0.45;" aria-disabled="true">Consultar por WhatsApp</a>` : ""}
         <p>${p.descripcion}</p>
         ${reglas}
 
