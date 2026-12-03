@@ -310,7 +310,7 @@
 305
 306
 307
-ombre}" style="width:100%;height:100%;object-fit:cover;display:block">` : `${emoji(p)}<small>${p.localidad}</small>`}</div>
+
       <div class="card-body">
         <h3>${p.nombre}</h3>
         <p class="card-loc">${p.localidad} · ${p.paraje}</p>
