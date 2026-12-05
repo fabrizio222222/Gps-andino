@@ -7,10 +7,23 @@
   // Texto que viene de la base: siempre escapado antes de meterlo en el HTML
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // URL de la foto: acepta texto o lista (usa la primera), solo http(s), ya escapada
-  function urlImagen(v) {
-    const u = String((Array.isArray(v) ? v[0] : v) ?? "").trim();
-    return /^https?:\/\//i.test(u) ? esc(u) : "";
+  // Fotos de un alojamiento (columna imagenes_url). Acepta:
+  //  - text[] (lista de Postgres) o jsonb con una lista,
+  //  - texto con una URL, o varias separadas por coma, espacio o salto de línea,
+  //  - texto con una lista JSON ('["https://…","https://…"]').
+  // Devuelve solo URLs http(s), sin repetir y ya escapadas para el HTML.
+  function urlsImagenes(v) {
+    let lista = v;
+    if (typeof v === "string") {
+      const t = v.trim();
+      if (t.startsWith("[")) {
+        try { lista = JSON.parse(t); } catch { lista = t; }
+      }
+      if (typeof lista === "string") lista = lista.split(/[\s,]+/);
+    }
+    if (!Array.isArray(lista)) return [];
+    const urls = lista.map((u) => String(u ?? "").trim()).filter((u) => /^https?:\/\//i.test(u));
+    return [...new Set(urls)].map(esc);
   }
 
   // Fila de public.properties -> objeto que usa la interfaz (strings ya escapados; r = fila original)
@@ -32,6 +45,7 @@
           `Check-in ${r.checkin_time} · Check-out ${r.checkout_time}`,
           r.pet_friendly ? "Mascotas bienvenidas (avisar al consultar)" : "No se aceptan mascotas",
         ];
+    const fotos = urlsImagenes(r.imagenes_url);
     return {
       r,
       id: String(r.id),
@@ -40,7 +54,8 @@
       // Reseñas y foto. Ojo: en la base la columna se llama "total_reseñas" (con ñ).
       total_resenas: Number(r["total_reseñas"] ?? r.total_resenas) || 0,
       estrellas_promedio: Number(r.estrellas_promedio) || 0,
-      imagenes_url: urlImagen(r.imagenes_url),
+      fotos, // todas las fotos (carrusel del detalle)
+      imagenes_url: fotos[0] || "", // portada: la usa la tarjeta del listado
       nombre: esc(r.name),
       duenio: esc(r.owner_name),
       localidad: esc(r.locality),
@@ -372,6 +387,7 @@
   function abrirDetalle(id) {
     if (location.hash !== `#p/${id}`) { location.hash = `p/${id}`; return; }
     detalleId = id;
+    delete fotoActual[id]; // al abrir, el carrusel arranca en la primera foto
     resaltarPin(id);
     renderDetalle();
     sheet.hidden = false;
@@ -477,9 +493,7 @@ const whatsappUrl = telLimpio
   ? `https://wa.me/${telLimpio}?text=${encodeURIComponent(mensaje)}`
   : "";
     sheet.innerHTML = `
-      <div class="sheet-hero" style="background:${p.color}">${emoji(p)}
-        <button class="sheet-close" aria-label="Cerrar" data-cerrar>✕</button>
-      </div>
+      ${heroHtml(p)}
       <div class="sheet-content">
         <div class="card-tags">${p.ficticio ? `<span class="tag ficticio">Dueño de prueba</span>` : ""}${estado}
           <span class="tag">${esDia ? "Por día" : "Mensual"}</span></div>
@@ -501,8 +515,94 @@ const whatsappUrl = telLimpio
       </div>`;
 
     sheet.querySelector("[data-cerrar]").addEventListener("click", cerrarDetalle);
+    prepararCarrusel(sheet.querySelector(".carrusel"), p);
     const form = sheet.querySelector("form");
     if (form) prepararForm(form, p);
+  }
+
+  // ---------- Carrusel de fotos del detalle ----------
+  // Sin fotos: el ícono sobre color, como antes. Con una: la foto sola (sin flechas
+  // ni puntos). Con varias: deslizar con el dedo (scroll-snap nativo), flechas,
+  // teclado ← → y puntos de posición. Si una foto no carga, queda el color de fondo.
+  const fotoActual = {}; // id → índice, para no volver a la primera si el detalle se redibuja
+  const MAX_PUNTOS = 10; // con más fotos, solo el contador "3 / 14"
+
+  function heroHtml(p) {
+    const cerrar = `<button class="sheet-close" aria-label="Cerrar" data-cerrar>✕</button>`;
+    const n = p.fotos.length;
+    if (!n) return `<div class="sheet-hero" style="background:${p.color}">${emoji(p)}${cerrar}</div>`;
+    const varias = n > 1;
+    const slides = p.fotos
+      .map((u, i) => `<li class="carrusel-slide" ${varias ? `role="group" aria-roledescription="foto" aria-label="${i + 1} de ${n}"` : ""}>
+          <img src="${u}" alt="${p.nombre}${varias ? ` — foto ${i + 1} de ${n}` : ""}" ${i ? `loading="lazy"` : ""} decoding="async" draggable="false">
+        </li>`)
+      .join("");
+    const controles = varias
+      ? `<button type="button" class="carrusel-btn ant" data-paso="-1" aria-label="Foto anterior">‹</button>
+         <button type="button" class="carrusel-btn sig" data-paso="1" aria-label="Foto siguiente">›</button>
+         <div class="carrusel-pie">
+           ${n <= MAX_PUNTOS
+             ? `<div class="carrusel-puntos">${p.fotos.map((_, i) => `<button type="button" data-ir="${i}" aria-label="Ver foto ${i + 1}"></button>`).join("")}</div>`
+             : ""}
+           <span class="carrusel-cont" aria-live="polite">1 / ${n}</span>
+         </div>`
+      : "";
+    return `<div class="sheet-hero carrusel${varias ? " varias" : ""}" style="background:${p.color}"
+        ${varias ? `role="region" aria-roledescription="carrusel" aria-label="Fotos de ${p.nombre}" tabindex="0"` : ""}>
+        <ul class="carrusel-pista">${slides}</ul>${controles}${cerrar}
+      </div>`;
+  }
+
+  function prepararCarrusel(el, p) {
+    if (!el) return;
+    // Foto rota: se oculta y queda el color de fondo (sin ícono de imagen rota)
+    el.querySelectorAll("img").forEach((img) => {
+      img.addEventListener("error", () => img.classList.add("rota"), { once: true });
+    });
+    if (!el.classList.contains("varias")) return;
+
+    const pista = el.querySelector(".carrusel-pista");
+    const n = p.fotos.length;
+    const puntos = [...el.querySelectorAll(".carrusel-puntos button")];
+    const cont = el.querySelector(".carrusel-cont");
+    const ant = el.querySelector(".ant");
+    const sig = el.querySelector(".sig");
+    let actual = -1;
+
+    const marcar = (i) => {
+      if (i === actual) return;
+      actual = i;
+      fotoActual[p.id] = i;
+      puntos.forEach((b, j) => b.setAttribute("aria-current", j === i ? "true" : "false"));
+      cont.textContent = `${i + 1} / ${n}`;
+      ant.disabled = i === 0;
+      sig.disabled = i === n - 1;
+    };
+    const ir = (i, suave = true) => {
+      const destino = Math.max(0, Math.min(n - 1, i));
+      const animar = suave && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      pista.scrollTo({ left: destino * pista.clientWidth, behavior: animar ? "smooth" : "auto" });
+      marcar(destino);
+    };
+
+    el.querySelectorAll("[data-paso]").forEach((b) =>
+      b.addEventListener("click", () => ir(actual + Number(b.dataset.paso))));
+    puntos.forEach((b) => b.addEventListener("click", () => ir(Number(b.dataset.ir))));
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); ir(actual - 1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); ir(actual + 1); }
+    });
+    // Al deslizar con el dedo (o la rueda), se actualiza la posición
+    let espera = 0;
+    pista.addEventListener("scroll", () => {
+      cancelAnimationFrame(espera);
+      espera = requestAnimationFrame(() => marcar(Math.round(pista.scrollLeft / Math.max(1, pista.clientWidth))));
+    }, { passive: true });
+
+    // El detalle se dibuja antes de mostrarse (ancho 0): se posiciona en el próximo cuadro
+    const inicio = Math.min(fotoActual[p.id] || 0, n - 1);
+    marcar(inicio);
+    requestAnimationFrame(() => ir(inicio, false));
   }
 
   function ocupadoHtml(p) {

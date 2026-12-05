@@ -455,3 +455,72 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
   .topbar, .btn:not(.sec), .btn:not(.sec):hover:not(:disabled), .chip, .estilo-mapa button,
   .switch input:checked + .slider { background-image: none !important; }
 }
+
+/* ───────── Carrusel de fotos (detalle del alojamiento) ───────── */
+.sheet-hero.carrusel {
+  display: block; height: auto; aspect-ratio: 16 / 10; max-height: 340px; overflow: hidden;
+  font-size: 1rem; outline: none;
+}
+.carrusel:focus-visible { box-shadow: inset 0 0 0 3px var(--bosque-2); }
+.carrusel-pista {
+  list-style: none; margin: 0; padding: 0; height: 100%;
+  display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.carrusel-pista::-webkit-scrollbar { display: none; }
+.carrusel-slide { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+.carrusel-slide img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  user-select: none; -webkit-user-drag: none;
+}
+.carrusel-slide img.rota { visibility: hidden; } /* foto que no cargó: queda el color de fondo */
+
+/* Flechas: discretas, sobre la foto, con buen contraste */
+.carrusel-btn {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.92); color: var(--bosque);
+  font-size: 1.5rem; line-height: 1; padding: 0 0 3px;
+  display: grid; place-items: center;
+  box-shadow: 0 2px 0 var(--canto-claro), 0 3px 10px rgba(0,0,0,.25);
+  transition: opacity .15s, transform .08s ease;
+}
+.carrusel-btn.ant { left: 10px; }
+.carrusel-btn.sig { right: 10px; }
+.carrusel-btn:hover:not(:disabled) { background: #fff; }
+.carrusel-btn:active:not(:disabled) { transform: translateY(calc(-50% + 2px)); box-shadow: 0 0 0 var(--canto-claro), 0 1px 3px rgba(0,0,0,.25); }
+.carrusel-btn:disabled { opacity: 0; pointer-events: none; }
+.carrusel-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+/* En celular se desliza con el dedo: flechas más chicas para no tapar la foto */
+@media (hover: none) and (max-width: 600px) {
+  .carrusel-btn { width: 30px; height: 30px; font-size: 1.25rem; opacity: .85; }
+}
+
+/* Pie: puntos de posición + contador, sobre un degradé para que se lean en cualquier foto */
+.carrusel-pie {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 12px 9px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,.45));
+  pointer-events: none;
+}
+.carrusel-puntos { display: flex; gap: 2px; pointer-events: auto; }
+.carrusel-puntos button {
+  width: 20px; height: 20px; padding: 0; border: 0; background: none; display: grid; place-items: center;
+}
+.carrusel-puntos button::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(255,255,255,.55); box-shadow: 0 0 0 1px rgba(0,0,0,.15);
+  transition: width .2s, background .2s;
+}
+.carrusel-puntos button[aria-current="true"]::before { width: 18px; border-radius: 99px; background: #fff; }
+.carrusel-puntos button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; border-radius: 4px; }
+.carrusel-cont {
+  font-size: .72rem; font-weight: 700; color: #fff; background: rgba(0,0,0,.45);
+  padding: 2px 8px; border-radius: 99px; letter-spacing: .3px;
+}
+.sheet-hero.carrusel .sheet-close { z-index: 2; }
+@media (prefers-reduced-motion: reduce) {
+  .carrusel-pista { scroll-behavior: auto; }
+  .carrusel-puntos button::before { transition: none; }
+}

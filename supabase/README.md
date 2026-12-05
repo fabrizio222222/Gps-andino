@@ -90,6 +90,58 @@ El enlace vuelve a `/?ir=duenio&code=…`. `auth.js` canjea el código, limpia l
 
 Para revisar el estado en el navegador: consola → `gpsAuth.estado()` (sesión, `role`, `error`).
 
+## 7. Fotos de los alojamientos (carrusel)
+
+Las fotos van en `properties.imagenes_url`. Hoy esa columna es **texto con una sola URL**
+(se creó desde el panel, no está en las migraciones). La primera foto es la portada de la
+tarjeta; en el detalle se ven todas en un carrusel (flechas, puntos, deslizar con el dedo).
+
+El sitio acepta cualquiera de estas formas, así que no se rompe nada en el medio:
+
+| Valor en `imagenes_url` | Qué muestra |
+|---|---|
+| vacío (`null`) | El ícono sobre color, como siempre |
+| una URL | Esa foto sola, sin flechas ni puntos |
+| varias URLs separadas por coma (columna de texto) | Carrusel |
+| lista `text[]` (recomendado) | Carrusel |
+
+Las URLs que no empiezan con `http(s)://` se ignoran, y una foto que no carga se oculta
+sin mostrar el ícono de imagen rota.
+
+### Pasar a varias fotos (recomendado)
+
+1. Ver el tipo actual (SQL Editor):
+
+   ```sql
+   select data_type, udt_name from information_schema.columns
+   where table_schema = 'public' and table_name = 'properties' and column_name = 'imagenes_url';
+   ```
+
+   `text` → seguí con el paso 2. `ARRAY` / `_text` → ya está, pasá al paso 3.
+2. Ejecutá `migrations/20261205_imagenes_array.sql`. Convierte la columna a `text[]`
+   conservando la URL que ya tenga cada alojamiento.
+3. Subí las fotos a Storage → bucket `fotos_propiedades` y copiá cada URL pública.
+4. Cargalas en orden (la primera es la portada):
+
+   ```sql
+   update public.properties
+   set imagenes_url = array[
+     'https://<proyecto>.supabase.co/storage/v1/object/public/fotos_propiedades/cabana-1.jpg',
+     'https://<proyecto>.supabase.co/storage/v1/object/public/fotos_propiedades/cabana-2.jpg'
+   ]
+   where name = 'Complejo Los Arrayanes';
+
+   -- Agregar una foto al final, sin tocar las que ya están:
+   update public.properties
+   set imagenes_url = coalesce(imagenes_url, '{}') || array['https://…/cabana-3.jpg']
+   where name = 'Complejo Los Arrayanes';
+   ```
+
+   Desde el Table Editor también se puede: el valor se escribe como `["https://…","https://…"]`.
+
+Sin migrar, también funciona escribir varias URLs separadas por coma en la columna de texto,
+pero la lista `text[]` es más prolija y evita errores al copiar.
+
 ## Quién ve qué
 
 | Tabla | Turista (sin cuenta) | Dueño | Admin |
