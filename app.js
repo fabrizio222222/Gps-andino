@@ -360,7 +360,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && detalleId) cerrarDetalle(); });
   window.addEventListener("hashchange", rutear);
   function rutear() {
-    const vista = (location.hash.match(/^#(ingresar|duenio|admin)$/) || [])[1];
+    const vista = (location.hash.match(/^#(ingresar|duenio)$/) || [])[1];
     if (vista) {
       if (detalleId) cerrarDetalle();
       mostrarVista(vista);
@@ -372,8 +372,8 @@
     else if (detalleId) cerrarDetalle();
   }
 
-  // ---------- Vistas protegidas (dueño / admin) ----------
-  // owner.js decide qué mostrar según la sesión y el rol; el catálogo solo se oculta.
+  // ---------- Vistas de dueño (#ingresar, #duenio) ----------
+  // owner.js decide qué mostrar según la sesión y el rol; app.js solo oculta el catálogo.
   const panelEl = $("#vista-panel");
   let vistaPanel = null;
   function mostrarVista(vista) {
@@ -382,6 +382,7 @@
     panelEl.hidden = false;
     panelEl.scrollTop = 0;
     if (window.gpsOwner) window.gpsOwner.mostrar(vista, panelEl);
+    else panelEl.innerHTML = `<div class="panel panel-angosto"><p>El panel de dueños no está disponible.</p><a href="#">← Volver al catálogo</a></div>`;
   }
   function ocultarVista() {
     vistaPanel = null;
@@ -412,27 +413,19 @@
     if (detalleId) renderDetalle();
   }
 
-  // Enlace del encabezado según la sesión
+  // Enlace del encabezado según la sesión (el admin también usa #duenio)
   function actualizarLinkDuenio(est) {
     const a = $("#link-duenio");
     if (!a) return;
-    if (est.role === "admin") { a.textContent = "Admin"; a.href = "#admin"; }
-    else if (est.role === "owner") { a.textContent = "Mi panel"; a.href = "#duenio"; }
-    else { a.textContent = "Soy dueño"; a.href = "#duenio"; }
+    a.textContent = est.role ? "Mi panel" : est.session ? "Mi cuenta" : "Soy dueño";
+    a.href = "#duenio";
   }
+  // auth.js procesa la vuelta del enlace mágico y deja el hash en #duenio o #ingresar
+  // (con replaceState, que no dispara hashchange): al estar listo se rutea una vez.
+  // Va antes de cargar el catálogo, así las vistas de dueño funcionan aunque este falle.
   if (window.gpsAuth) {
     window.gpsAuth.onCambio(actualizarLinkDuenio);
-    window.gpsAuth.listo.then(actualizarLinkDuenio);
-  }
-
-  // Vuelta del enlace mágico: ?ir=duenio&code=… → #duenio.
-  // Se espera a gpsAuth.listo para que supabase-js consuma el ?code= antes de limpiar la URL.
-  {
-    const ir = new URLSearchParams(location.search).get("ir");
-    if (ir && /^(duenio|admin)$/.test(ir)) {
-      const irA = () => { history.replaceState(null, "", `${location.pathname}#${ir}`); rutear(); };
-      if (window.gpsAuth) window.gpsAuth.listo.then(irA); else irA();
-    }
+    window.gpsAuth.listo.then((est) => { actualizarLinkDuenio(est); rutear(); });
   }
 
   function hoyISO(offset = 0) {
