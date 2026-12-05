@@ -88,6 +88,15 @@
   const MAX_ZOOM = 19;
   const map = L.map("map", { zoomControl: false, attributionControl: true, maxZoom: MAX_ZOOM }).setView([-42.06, -71.48], 10);
   L.control.zoom({ position: "topright" }).addTo(map);
+  // El contenedor es cuadrado y cambia de lado con la pantalla (CSS): cada vez que
+  // cambia de tamaño, Leaflet recalcula para no dejar franjas grises sin teselas.
+  if ("ResizeObserver" in window) {
+    let pendiente = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(pendiente);
+      pendiente = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    }).observe(document.getElementById("map"));
+  }
 
   // ---------- Estilos de mapa ----------
   // Todos los proveedores son gratuitos y sin API key: OpenStreetMap, Esri y OpenTopoMap.
