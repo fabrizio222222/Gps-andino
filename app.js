@@ -7,6 +7,12 @@
   // Texto que viene de la base: siempre escapado antes de meterlo en el HTML
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // URL de la foto: acepta texto o lista (usa la primera), solo http(s), ya escapada
+  function urlImagen(v) {
+    const u = String((Array.isArray(v) ? v[0] : v) ?? "").trim();
+    return /^https?:\/\//i.test(u) ? esc(u) : "";
+  }
+
   // Fila de public.properties -> objeto que usa la interfaz (strings ya escapados; r = fila original)
   function desdeFila(r) {
     const mensual = /mensual/i.test(r.modality || "") || r.price_unit === "mes";
@@ -31,6 +37,10 @@
       id: String(r.id),
       ficticio: !!r.is_test_property,
       whatsapp: r.whatsapp ?? "",
+      // Reseñas y foto. Ojo: en la base la columna se llama "total_reseñas" (con ñ).
+      total_resenas: Number(r["total_reseñas"] ?? r.total_resenas) || 0,
+      estrellas_promedio: Number(r.estrellas_promedio) || 0,
+      imagenes_url: urlImagen(r.imagenes_url),
       nombre: esc(r.name),
       duenio: esc(r.owner_name),
       localidad: esc(r.locality),
@@ -255,28 +265,26 @@
   // ---------- Render ----------
   function cardHtml(p) {
     const tags = [
-      ,
       p.disponible ? `<span class="tag estado-ok">● Disponible</span>` : `<span class="tag estado-no">● Ocupado</span>`,
       `<span class="tag">${p.modalidad === "dia" ? "Por día" : "Mensual"}</span>`,
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
       p.wifi ? `<span class="tag">📶 ${p.wifiDetalle}</span>` : "",
     ].join("");
-    const cantResenas = Number(p.total_resenas || 0);
-const promedio = Number(p.estrellas_promedio || 0);
-const ratingTexto = cantResenas > 0
-  ? `★ ${promedio.toFixed(1)} (${cantResenas})`
-  : "Sin reseñas";
+    // Con promedio pero sin cantidad cargada, se muestra igual el promedio.
+    const cantResenas = p.total_resenas;
+    const promedio = p.estrellas_promedio;
+    const ratingTexto = promedio > 0
+      ? `★ ${promedio.toFixed(1)}${cantResenas > 0 ? ` (${cantResenas})` : ""}`
+      : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
-    <div class="thumb" style="background:${p.color}">
-      ${p.imagenes_url
-        ? `<img src="${p.imagenes_url}" alt="${p.nombre}" style="width:100%;height:100%;object-fit:cover;display:block">`
-        : `${emoji(p)}<small>${p.localidad}</small>`}
-    </div>
-
-
+      <div class="thumb" style="background:${p.color}">
+        ${p.imagenes_url
+          ? `<img src="${p.imagenes_url}" alt="${p.nombre}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
+          : `${emoji(p)}<small>${p.localidad}</small>`}
+      </div>
       <div class="card-body">
         <h3>${p.nombre}</h3>
-        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p></p>
+        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p>
         <div class="card-tags">${tags}</div>
         <div class="card-foot">
           <div class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></div>
