@@ -327,3 +327,59 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
 .consulta-datos { margin: 6px 0 0; font-size: .85rem; }
 .consulta-com { margin: 6px 0 0; font-size: .85rem; white-space: pre-wrap; background: #f4f1eb; border-radius: 8px; padding: 6px 8px; }
 .aviso-mini { font-size: .8rem; color: #8a6200; margin: 6px 0 0; }
+
+/* ───────── Relieve 3D táctil (solo en botones, carteles destacados y controles clave) ─────────
+   Receta: borde superior claro (inset) + "canto" inferior sólido de 2–4 px + sombra difusa.
+   Al presionar, el elemento baja lo mismo que medía el canto. Chips, filtros y etiquetas
+   comunes quedan planos para no competir con los resultados ni con el mapa. */
+:root {
+  --canto-bosque: #133224;   /* canto inferior de los botones verdes */
+  --canto-claro: #b5cfbe;    /* canto inferior de los botones secundarios */
+}
+
+/* Botones principales y secundarios */
+.btn {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 3px 0 var(--canto-bosque), 0 4px 8px rgba(20,40,30,.18);
+  transition: background .15s, transform .08s ease, box-shadow .08s ease;
+}
+.btn.full { box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 4px 0 var(--canto-bosque), 0 6px 12px rgba(20,40,30,.2); }
+.btn.sec { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 2px 0 var(--canto-claro), 0 3px 6px rgba(20,40,30,.1); }
+.btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 0 0 var(--canto-bosque), 0 1px 2px rgba(20,40,30,.2);
+}
+.btn.full:active:not(:disabled) { transform: translateY(4px); }
+.btn.sec:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 var(--canto-claro), 0 1px 2px rgba(20,40,30,.12);
+}
+.btn:disabled { box-shadow: none; }
+.btn:focus-visible { outline: 3px solid var(--bosque-2); outline-offset: 2px; }
+
+/* "Soy dueño" / "Mi panel" en el encabezado */
+.topbar-link {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 rgba(0,0,0,.28);
+  transition: background .15s, transform .08s ease, box-shadow .08s ease;
+}
+.topbar-link:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 rgba(0,0,0,.28); }
+
+/* Controles del mapa: estilo activo y zoom */
+.estilo-mapa button { transition: background .15s, transform .08s ease, box-shadow .08s ease; }
+.estilo-mapa button[aria-pressed="true"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 0 var(--canto-bosque); }
+.estilo-mapa button:active { transform: translateY(2px); box-shadow: none; }
+.leaflet-touch .leaflet-bar.leaflet-control-zoom,
+.leaflet-bar.leaflet-control-zoom { box-shadow: 0 2px 0 var(--canto-claro), var(--sombra); }
+.leaflet-control-zoom a { transition: background .15s, box-shadow .08s ease; }
+.leaflet-control-zoom a:active:not(.leaflet-disabled) { box-shadow: inset 0 2px 3px rgba(20,40,30,.22); }
+
+/* Carteles destacados: precio en el mapa y estado (Disponible / Ocupado / Prueba) */
+.pin { box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 0 rgba(0,0,0,.22), 0 4px 10px rgba(0,0,0,.25); }
+.tag.estado-ok { box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 0 #b7dcc6; }
+.tag.estado-no { box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 0 #d6d6d6; }
+.tag.ficticio { box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 2px 0 #ecd99a; }
+
+/* Si el sistema pide menos movimiento: sin desplazamiento al presionar */
+@media (prefers-reduced-motion: reduce) {
+  .btn, .topbar-link, .estilo-mapa button { transition: none; }
+  .btn:active:not(:disabled), .topbar-link:active, .estilo-mapa button:active { transform: none; }
+}
