@@ -1,5 +1,5 @@
 // Servidor estático mínimo para GPSAndino. Uso: npm start  (o: node server.js)
-// Lee .env.local al arrancar y expone al navegador SOLO las variables NEXT_PUBLIC_*
+// Lee .env.local al arrancar y expone al navegador SOLO las variables de PUBLICAS
 // en /config.js. Si cambiás .env.local, reiniciá el servidor.
 const http = require("http");
 const fs = require("fs");
@@ -23,7 +23,9 @@ function cargarEnv(archivo) {
 
 const env = { ...cargarEnv(".env.local"), ...process.env };
 const PORT = env.PORT || 5173;
-const publicas = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith("NEXT_PUBLIC_")));
+// Solo estas variables llegan al navegador (misma lista que build.js).
+const PUBLICAS = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"];
+const publicas = Object.fromEntries(PUBLICAS.filter((k) => env[k]).map((k) => [k, env[k]]));
 if (!publicas.NEXT_PUBLIC_SUPABASE_URL || !publicas.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
   console.warn("Aviso: faltan NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local");
 }

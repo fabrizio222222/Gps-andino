@@ -22,18 +22,38 @@ function cargarEnv(archivo) {
   return env;
 }
 
-const env = {
-  ...cargarEnv(".env.local"),
-  ...process.env,
-  NEXT_PUBLIC_SUPABASE_URL: "https://tvcdtnisnkumhjbzlcmi.supabase.co",
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_QgvyWu3WwGgxA2MbTvn71A_KvJtXvCJ" 
-};
-const publicas = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith("NEXT_PUBLIC_")));
-const faltan = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"].filter((k) => !publicas[k]);
+// Las de Vercel (process.env) tienen prioridad sobre .env.local.
+const env = { ...cargarEnv(".env.local"), ...process.env };
+
+// Solo estas variables llegan al navegador (en config.js). Cualquier otra,
+// aunque empiece con NEXT_PUBLIC_, queda fuera: así una clave privada nunca
+// se publica por error. Si hace falta una nueva variable pública, agregala acá.
+const PUBLICAS = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"];
+const publicas = Object.fromEntries(PUBLICAS.filter((k) => env[k]).map((k) => [k, env[k]]));
+const faltan = PUBLICAS.filter((k) => !publicas[k]);
 if (faltan.length) {
   console.error(`Error: faltan variables de entorno: ${faltan.join(", ")}`);
   console.error("En Vercel: Project Settings → Environment Variables. En local: .env.local");
   process.exit(1);
+}
+
+// Freno de seguridad: la clave del navegador tiene que ser la pública.
+if (esClaveSecreta(publicas.NEXT_PUBLIC_SUPABASE_ANON_KEY)) {
+  console.error("Error: NEXT_PUBLIC_SUPABASE_ANON_KEY es una clave secreta (service_role / sb_secret_).");
+  console.error("Usá la clave pública (sb_publishable_… o la anon). La secreta nunca va al front.");
+  process.exit(1);
+}
+
+function esClaveSecreta(clave) {
+  if (clave.startsWith("sb_secret_")) return true;
+  const partes = clave.split(".");
+  if (partes.length !== 3) return false; // no es un JWT (p. ej. sb_publishable_…)
+  try {
+    const datos = JSON.parse(Buffer.from(partes[1], "base64url").toString("utf8"));
+    return datos.role === "service_role";
+  } catch {
+    return false;
+  }
 }
 
 const SUPABASE_UMD = path.join(ROOT, "node_modules/@supabase/supabase-js/dist/umd/supabase.js");
