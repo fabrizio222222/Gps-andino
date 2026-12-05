@@ -22,7 +22,12 @@ function cargarEnv(archivo) {
   return env;
 }
 
-const env = { ...cargarEnv(".env.local"), ...process.env };
+const env = {
+  ...cargarEnv(".env.local"),
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: "https://tvcdtnisnkumhjbzlcmi.supabase.co",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_QgvyWu3WwGgxA2MbTvn71A_KvJtXvCJ" 
+};
 const publicas = Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith("NEXT_PUBLIC_")));
 const faltan = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"].filter((k) => !publicas[k]);
 if (faltan.length) {
@@ -37,7 +42,10 @@ if (!fs.existsSync(SUPABASE_UMD)) {
   process.exit(1);
 }
 
-const ARCHIVOS = ["index.html", "styles.css", "app.js", "data.js", "supabaseClient.js", "auth.js", "owner.js"];
+const ARCHIVOS = [
+  "index.html", "terminos.html", "cookies.html", "styles.css",
+  "app.js", "data.js", "supabaseClient.js", "auth.js", "owner.js",
+];
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, "vendor"), { recursive: true });

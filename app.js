@@ -30,6 +30,7 @@
       r,
       id: String(r.id),
       ficticio: !!r.is_test_property,
+      whatsapp: r.whatsapp ?? "",
       nombre: esc(r.name),
       duenio: esc(r.owner_name),
       localidad: esc(r.locality),
@@ -254,17 +255,28 @@
   // ---------- Render ----------
   function cardHtml(p) {
     const tags = [
-      p.ficticio ? `<span class="tag ficticio">Dueño de prueba</span>` : "",
+      ,
       p.disponible ? `<span class="tag estado-ok">● Disponible</span>` : `<span class="tag estado-no">● Ocupado</span>`,
       `<span class="tag">${p.modalidad === "dia" ? "Por día" : "Mensual"}</span>`,
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
       p.wifi ? `<span class="tag">📶 ${p.wifiDetalle}</span>` : "",
     ].join("");
+    const cantResenas = Number(p.total_resenas || 0);
+const promedio = Number(p.estrellas_promedio || 0);
+const ratingTexto = cantResenas > 0
+  ? `★ ${promedio.toFixed(1)} (${cantResenas})`
+  : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
-      <div class="thumb" style="background:${p.color}">${emoji(p)}<small>${p.localidad}</small></div>
+    <div class="thumb" style="background:${p.color}">
+      ${p.imagenes_url
+        ? `<img src="${p.imagenes_url}" alt="${p.nombre}" style="width:100%;height:100%;object-fit:cover;display:block">`
+        : `${emoji(p)}<small>${p.localidad}</small>`}
+    </div>
+
+
       <div class="card-body">
         <h3>${p.nombre}</h3>
-        <p class="card-loc">${p.localidad} · ${p.paraje}</p>
+        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p></p>
         <div class="card-tags">${tags}</div>
         <div class="card-foot">
           <div class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></div>
@@ -408,7 +420,6 @@
       }
     }
     if (!cambio) return;
-    syncSwitch();
     render();
     if (detalleId) renderDetalle();
   }
@@ -443,7 +454,11 @@
     const estado = p.disponible
       ? `<span class="tag estado-ok">● Disponible</span>`
       : `<span class="tag estado-no">● Ocupado${p.libreDesde ? " · libre desde " + p.libreDesde : ""}</span>`;
-
+const telLimpio = String(p.whatsapp || p.telefono || "").replace(/\D/g, "");
+const mensaje = `Hola, vi "${p.nombre}" (${p.localidad}) en GPSAndino y quería consultar disponibilidad.`;
+const whatsappUrl = telLimpio
+  ? `https://wa.me/${telLimpio}?text=${encodeURIComponent(mensaje)}`
+  : "";
     sheet.innerHTML = `
       <div class="sheet-hero" style="background:${p.color}">${emoji(p)}
         <button class="sheet-close" aria-label="Cerrar" data-cerrar>✕</button>
@@ -454,6 +469,7 @@
         <h2>${p.nombre}</h2>
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
+       ${whatsappUrl ? `<label style="display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;"><input type="checkbox" onchange="const a=this.closest('div,form,section,article')?.querySelector('a[href*=\\'wa.me\\']')||document.querySelector('a[href*=\\'wa.me\\']'); if(a){a.style.pointerEvents=this.checked?'auto':'none';a.style.opacity=this.checked?'1':'0.45';a.setAttribute('aria-disabled',String(!this.checked));}"><span>Cumplo con los requisitos</span></label><a class="btn" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" style="pointer-events:none;opacity:0.45;" aria-disabled="true">Consultar por WhatsApp</a>` : ""}
         <p>${p.descripcion}</p>
         ${reglas}
 
@@ -616,8 +632,7 @@
       <div class="fila" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
         <button class="btn sec" id="volver">${guardada ? "Nueva consulta" : "Editar"}</button>
         <button class="btn" id="copiar">Copiar mensaje</button>
-      </div>
-      <p class="card-loc" style="margin-top:8px">Prototipo: todavía no se envía por WhatsApp.</p>`;
+      </div>`;
     $("#msg-preview").textContent = texto;
     $("#copiar").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }
@@ -626,72 +641,8 @@
     $("#volver").addEventListener("click", renderDetalle);
   }
 
-  // ---------- Interruptor de prueba ----------
-  const sw = $("#toggle-arrayanes");
-  const swLabel = $("#toggle-label");
-  const panel = $("#testpanel");
-  $("#testpanel-tab").addEventListener("click", () => {
-    panel.classList.toggle("cerrado");
-    $("#testpanel-tab").setAttribute("aria-expanded", !panel.classList.contains("cerrado"));
-  });
-  const syncEstado = $("#sync-estado");
-  function setSync(texto, tipo) {
-    syncEstado.textContent = texto;
-    syncEstado.className = `sync ${tipo || ""}`;
-  }
-  function syncSwitch() {
-    const p = getProp(FICTICIO_ID);
-    if (!p) return;
-    sw.checked = p.disponible;
-    swLabel.textContent = p.disponible ? "Disponible" : "Ocupado";
-  }
-
-  sw.addEventListener("change", async () => {
-    const p = getProp(FICTICIO_ID);
-    const nuevo = sw.checked;
-    const etiqueta = nuevo ? "Disponible" : "Ocupado";
-    sw.disabled = true;
-    swLabel.textContent = etiqueta;
-    setSync("Guardando en Supabase…", "guardando");
-
-    // Se guarda primero; la interfaz cambia solo si la base confirma.
-    const { data, error } = await sb
-      .from("properties")
-      .update({ is_available: nuevo })
-      .eq("id", p.r.id)
-      .select("is_available")
-      .maybeSingle();
-    sw.disabled = false;
-
-    if (error || !data || data.is_available !== nuevo) {
-      console.error("No se pudo guardar is_available:", error || "sin filas actualizadas (¿política RLS?)");
-      syncSwitch(); // vuelve al estado anterior
-      setSync("✕ No se pudo guardar. Probá de nuevo.", "error");
-      toast("✕ Error al guardar en Supabase: no se cambió nada");
-      return;
-    }
-
-    p.disponible = data.is_available;
-    p.r.is_available = data.is_available;
-    syncSwitch();
-    render();
-    if (detalleId === FICTICIO_ID) renderDetalle();
-    const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    setSync(`✓ Guardado en Supabase · ${hora}`, "ok");
-
-    const corto = p.r.name;
-    const oculto = !pasaFiltros(p);
-    if (oculto) {
-      toast(`✓ Guardado: ${corto} → ${etiqueta} (oculto por los filtros activos)`);
-    } else {
-      toast(`✓ Guardado: ${corto} → ${etiqueta}`);
-      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 12), { duration: 0.5 });
-      setTimeout(() => {
-        const el = document.querySelector(`[data-pin="${p.id}"]`);
-        if (el) { el.classList.remove("pulso"); void el.offsetWidth; el.classList.add("pulso"); }
-      }, 550);
-    }
-  });
+  
+ 
 
   let toastTimer;
   function toast(msg) {
@@ -713,23 +664,12 @@
     $("#count").textContent = "Sin conexión";
     $("#empty").hidden = false;
     $("#empty").textContent = "No se pudieron cargar los alojamientos desde Supabase. Revisá la consola y .env.local.";
-    $("#test-nombre").innerHTML = "<strong>Sin datos</strong>";
-    setSync("✕ No se pudo conectar con Supabase", "error");
+  
     return;
   }
 
   propiedades.forEach(crearMarker);
-  const prueba = propiedades.find((p) => p.ficticio);
-  if (prueba) {
-    FICTICIO_ID = prueba.id;
-    $("#test-nombre").innerHTML = `<strong>${prueba.nombre}</strong><br><small>Dueño de prueba: ${prueba.duenio}</small>`;
-    sw.disabled = false;
-    syncSwitch();
-    setSync("Conectado a Supabase", "ok");
-  } else {
-    $("#test-nombre").innerHTML = "<strong>No hay propiedad de prueba</strong><br><small>Marcá una con is_test_property = true</small>";
-    setSync("", "");
-  }
+  
 
   render({ encuadrar: false });
   if (propiedades.length) map.fitBounds(L.latLngBounds(propiedades.map((p) => [p.lat, p.lng])).pad(0.2));

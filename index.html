@@ -19,7 +19,6 @@
     </div>
     <div class="topbar-acciones">
       <a class="topbar-link" id="link-duenio" href="#duenio">Soy dueño</a>
-      <span class="badge-proto">Prototipo</span>
     </div>
   </header>
 
@@ -48,20 +47,6 @@
   <!-- Vistas de dueño: #ingresar, #duenio (owner.js; sesión y rol en auth.js) -->
   <section class="vista-panel" id="vista-panel" hidden></section>
 
-  <!-- Panel de prueba -->
-  <aside class="testpanel" id="testpanel">
-    <button class="testpanel-tab" id="testpanel-tab" aria-expanded="true">🧪 Modo prueba</button>
-    <div class="testpanel-body">
-      <p id="test-nombre"><strong>Cargando…</strong></p>
-      <label class="switch">
-        <input type="checkbox" id="toggle-arrayanes" disabled />
-        <span class="slider"></span>
-        <span id="toggle-label">—</span>
-      </label>
-      <p class="sync" id="sync-estado">Conectando con Supabase…</p>
-    </div>
-  </aside>
-
   <!-- Detalle -->
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
   <article class="sheet" id="sheet" aria-modal="true" role="dialog" hidden></article>
@@ -76,5 +61,8 @@
   <script src="data.js"></script>
   <script src="owner.js"></script>
   <script src="app.js"></script>
+  <footer style="text-align:center;padding:18px 12px;font-size:0.9rem;">
+  <a href="/terminos.html">Términos y Condiciones</a>· <a href="/cookies.html">Política de cookies</a>
+</footer>
 </body>
 </html>
