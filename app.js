@@ -245,7 +245,8 @@
   }
 
   // ---------- Filtros ----------
-  function chipsRadio(contenedor, clave, opciones) {
+  // opcional: sin chip "Todas"; tocar el chip ya elegido lo desmarca y vuelve a "Todas"
+  function chipsRadio(contenedor, clave, opciones, { opcional = false } = {}) {
     const el = $(contenedor);
     el.innerHTML = opciones
       .map(([valor, etiqueta]) => `<button class="chip" role="radio" data-valor="${valor}" aria-checked="${filtros[clave] === valor}">${etiqueta}</button>`)
@@ -253,13 +254,14 @@
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-valor]");
       if (!b) return;
-      filtros[clave] = b.dataset.valor;
-      el.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-checked", c === b));
+      const desmarcar = opcional && filtros[clave] === b.dataset.valor;
+      filtros[clave] = desmarcar ? "Todas" : b.dataset.valor;
+      el.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-checked", !desmarcar && c === b));
       render({ encuadrar: true });
     });
   }
   chipsRadio("#f-localidad", "localidad", [["Todas", "📍 Todas"], ...Object.keys(localidades).map((l) => [l, l])]);
-  chipsRadio("#f-modalidad", "modalidad", [["Todas", "Todas las modalidades"], ["dia", "Por día"], ["mensual", "Mensual"]]);
+  chipsRadio("#f-modalidad", "modalidad", [["dia", "Por día"], ["mensual", "Por mes"]], { opcional: true });
 
   document.querySelectorAll(".chip.toggle").forEach((b) =>
     b.addEventListener("click", () => {
@@ -461,7 +463,7 @@
   function actualizarLinkDuenio(est) {
     const a = $("#link-duenio");
     if (!a) return;
-    a.textContent = est.role ? "Mi panel" : est.session ? "Mi cuenta" : "Soy dueño";
+    a.textContent = est.role ? "Mi panel" : est.session ? "Mi cuenta" : "Panel para dueños";
     a.href = "#duenio";
   }
   // auth.js procesa la vuelta del enlace mágico y deja el hash en #duenio o #ingresar

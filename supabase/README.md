@@ -53,7 +53,7 @@ set owner_id = (select id from auth.users where email = 'EMAIL_DEL_DUEÑO')
 where name in ('Cabaña del Bosque');
 ```
 
-El dueño entra desde **Soy dueño** (`#ingresar`) con su email y recibe el enlace.
+El dueño entra desde **Panel para dueños** (`#ingresar`) con su email y recibe el enlace.
 
 Para quitarle el acceso: `update public.profiles set role = null where id = ...`.
 
