@@ -17,7 +17,9 @@
         <p>El Bolsón · El Hoyo · Lago Puelo · Epuyén</p>
       </div>
     </div>
-   
+    <div class="topbar-acciones">
+      <a class="topbar-link" id="link-duenio" href="#duenio">Soy dueño</a>
+    </div>
   </header>
 
   <section class="filters" aria-label="Filtros">
@@ -42,8 +44,8 @@
     </section>
   </main>
 
- 
-
+  <!-- Vistas de dueño: #ingresar, #duenio (owner.js; sesión y rol en auth.js) -->
+  <section class="vista-panel" id="vista-panel" hidden></section>
 
   <!-- Detalle -->
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
@@ -55,8 +57,12 @@
   <script src="config.js"></script>
   <script src="vendor/supabase.js"></script>
   <script src="supabaseClient.js"></script>
+  <script src="auth.js"></script>
   <script src="data.js"></script>
+  <script src="owner.js"></script>
   <script src="app.js"></script>
   <footer style="text-align:center;padding:18px 12px;font-size:0.9rem;">
   <a href="/terminos.html">Términos y Condiciones</a>· <a href="/cookies.html">Política de cookies</a>
 </footer>
+</body>
+</html>

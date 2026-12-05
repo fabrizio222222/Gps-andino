@@ -7,6 +7,12 @@
   // Texto que viene de la base: siempre escapado antes de meterlo en el HTML
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // URL de la foto: acepta texto o lista (usa la primera), solo http(s), ya escapada
+  function urlImagen(v) {
+    const u = String((Array.isArray(v) ? v[0] : v) ?? "").trim();
+    return /^https?:\/\//i.test(u) ? esc(u) : "";
+  }
+
   // Fila de public.properties -> objeto que usa la interfaz (strings ya escapados; r = fila original)
   function desdeFila(r) {
     const mensual = /mensual/i.test(r.modality || "") || r.price_unit === "mes";
@@ -31,6 +37,10 @@
       id: String(r.id),
       ficticio: !!r.is_test_property,
       whatsapp: r.whatsapp ?? "",
+      // Reseñas y foto. Ojo: en la base la columna se llama "total_reseñas" (con ñ).
+      total_resenas: Number(r["total_reseñas"] ?? r.total_resenas) || 0,
+      estrellas_promedio: Number(r.estrellas_promedio) || 0,
+      imagenes_url: urlImagen(r.imagenes_url),
       nombre: esc(r.name),
       duenio: esc(r.owner_name),
       localidad: esc(r.locality),
@@ -255,28 +265,26 @@
   // ---------- Render ----------
   function cardHtml(p) {
     const tags = [
-      ,
       p.disponible ? `<span class="tag estado-ok">● Disponible</span>` : `<span class="tag estado-no">● Ocupado</span>`,
       `<span class="tag">${p.modalidad === "dia" ? "Por día" : "Mensual"}</span>`,
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
       p.wifi ? `<span class="tag">📶 ${p.wifiDetalle}</span>` : "",
     ].join("");
-    const cantResenas = Number(p.total_resenas || 0);
-const promedio = Number(p.estrellas_promedio || 0);
-const ratingTexto = cantResenas > 0
-  ? `★ ${promedio.toFixed(1)} (${cantResenas})`
-  : "Sin reseñas";
+    // Con promedio pero sin cantidad cargada, se muestra igual el promedio.
+    const cantResenas = p.total_resenas;
+    const promedio = p.estrellas_promedio;
+    const ratingTexto = promedio > 0
+      ? `★ ${promedio.toFixed(1)}${cantResenas > 0 ? ` (${cantResenas})` : ""}`
+      : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
-    <div class="thumb" style="background:${p.color}">
-      ${p.imagenes_url
-        ? `<img src="${p.imagenes_url}" alt="${p.nombre}" style="width:100%;height:100%;object-fit:cover;display:block">`
-        : `${emoji(p)}<small>${p.localidad}</small>`}
-    </div>
-
-
+      <div class="thumb" style="background:${p.color}">
+        ${p.imagenes_url
+          ? `<img src="${p.imagenes_url}" alt="${p.nombre}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
+          : `${emoji(p)}<small>${p.localidad}</small>`}
+      </div>
       <div class="card-body">
         <h3>${p.nombre}</h3>
-        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p></p>
+        <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p>
         <div class="card-tags">${tags}</div>
         <div class="card-foot">
           <div class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></div>
@@ -372,9 +380,71 @@ const ratingTexto = cantResenas > 0
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && detalleId) cerrarDetalle(); });
   window.addEventListener("hashchange", rutear);
   function rutear() {
+    const vista = (location.hash.match(/^#(ingresar|duenio)$/) || [])[1];
+    if (vista) {
+      if (detalleId) cerrarDetalle();
+      mostrarVista(vista);
+      return;
+    }
+    if (vistaPanel) ocultarVista();
     const m = location.hash.match(/^#p\/(.+)$/);
     if (m && getProp(m[1])) abrirDetalle(m[1]);
     else if (detalleId) cerrarDetalle();
+  }
+
+  // ---------- Vistas de dueño (#ingresar, #duenio) ----------
+  // owner.js decide qué mostrar según la sesión y el rol; app.js solo oculta el catálogo.
+  const panelEl = $("#vista-panel");
+  let vistaPanel = null;
+  function mostrarVista(vista) {
+    vistaPanel = vista;
+    document.body.classList.add("en-panel");
+    panelEl.hidden = false;
+    panelEl.scrollTop = 0;
+    if (window.gpsOwner) window.gpsOwner.mostrar(vista, panelEl);
+    else panelEl.innerHTML = `<div class="panel panel-angosto"><p>El panel de dueños no está disponible.</p><a href="#">← Volver al catálogo</a></div>`;
+  }
+  function ocultarVista() {
+    vistaPanel = null;
+    if (window.gpsOwner) window.gpsOwner.ocultar();
+    panelEl.hidden = true;
+    panelEl.innerHTML = "";
+    document.body.classList.remove("en-panel");
+    map.invalidateSize();
+    refrescarDisponibilidad(); // el dueño pudo cambiar algo en su panel
+  }
+
+  async function refrescarDisponibilidad() {
+    if (!sb || !propiedades.length) return;
+    const { data, error } = await sb.from("properties").select("id, is_available");
+    if (error) { console.error("No se pudo refrescar la disponibilidad:", error); return; }
+    let cambio = false;
+    for (const fila of data) {
+      const p = getProp(String(fila.id));
+      if (p && p.disponible !== !!fila.is_available) {
+        p.disponible = !!fila.is_available;
+        p.r.is_available = p.disponible;
+        cambio = true;
+      }
+    }
+    if (!cambio) return;
+    render();
+    if (detalleId) renderDetalle();
+  }
+
+  // Enlace del encabezado según la sesión (el admin también usa #duenio)
+  function actualizarLinkDuenio(est) {
+    const a = $("#link-duenio");
+    if (!a) return;
+    a.textContent = est.role ? "Mi panel" : est.session ? "Mi cuenta" : "Soy dueño";
+    a.href = "#duenio";
+  }
+  // auth.js procesa la vuelta del enlace mágico y deja el hash en #duenio o #ingresar
+  // (con replaceState, que no dispara hashchange): al estar listo se rutea una vez.
+  // Va antes de cargar el catálogo, así las vistas de dueño funcionan aunque este falle.
+  if (window.gpsAuth) {
+    window.gpsAuth.onCambio(actualizarLinkDuenio);
+    window.gpsAuth.listo.then((est) => { actualizarLinkDuenio(est); rutear(); });
   }
 
   function hoyISO(offset = 0) {
@@ -453,6 +523,7 @@ const whatsappUrl = telLimpio
         <label>Personas<input type="number" name="personas" min="1" max="20" value="2" required></label>
         <label>Tu nombre<input type="text" name="nombre" placeholder="Ej: Laura" required></label>
       </div>
+      <label>Tu WhatsApp o email (opcional, para que el dueño te responda)<input type="text" name="contacto" maxlength="120" autocomplete="tel" placeholder="Ej: 294 412-3456"></label>
       <label class="check"><input type="checkbox" name="mascota"> Viajo con mascota</label>
       <label>Comentario (opcional)<textarea name="comentario" rows="2" placeholder="Horario de llegada, preguntas…"></textarea></label>
       <div class="resumen" id="resumen"></div>
@@ -501,18 +572,45 @@ const whatsappUrl = telLimpio
     form.addEventListener("input", actualizar);
     actualizar();
 
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const { d, errores, calc } = leerForm(form, p);
       if (!d.nombre.trim()) errores.unshift("Escribí tu nombre.");
       if (errores.length) { form.querySelector("#err").textContent = errores[0]; return; }
-      mostrarMensaje(p, d, calc);
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      btn.textContent = "Enviando…";
+      const guardada = await guardarConsulta(p, d, calc);
+      mostrarMensaje(p, d, calc, guardada);
     });
+  }
+
+  // Registra la consulta en public.inquiries para el panel del dueño.
+  // El turista no puede leerla de vuelta (RLS), por eso no se pide .select().
+  // Si falla, la consulta sigue disponible para copiar y enviar a mano.
+  async function guardarConsulta(p, d, calc) {
+    if (!sb) return false;
+    const dia = p.modalidad === "dia";
+    const fila = {
+      property_id: p.r.id,
+      guest_name: d.nombre.trim().slice(0, 80),
+      guest_contact: (d.contacto || "").trim().slice(0, 120) || null,
+      start_date: d.desde,
+      end_date: dia ? d.hasta : null,
+      months: dia ? null : calc.meses,
+      guests: Number(d.personas),
+      with_pet: !!d.mascota,
+      guarantee: dia ? null : d.garantia,
+      comment: (d.comentario || "").trim().slice(0, 1000) || null,
+    };
+    const { error } = await sb.from("inquiries").insert(fila);
+    if (error) { console.error("No se pudo registrar la consulta:", error); return false; }
+    return true;
   }
 
   function fechaAR(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
 
-  function mostrarMensaje(p, d, calc) {
+  function mostrarMensaje(p, d, calc, guardada) {
     const r = p.r; // texto original (sin escapar): el mensaje se muestra con textContent
     const lineas = [
       `Hola ${(r.owner_name || "").split(" ")[0]}, te escribo desde GPSAndino 👋`,
@@ -522,6 +620,7 @@ const whatsappUrl = telLimpio
         ? `📅 Ingreso: ${fechaAR(d.desde)} (${r.checkin_time}) · Egreso: ${fechaAR(d.hasta)} (${r.checkout_time})\n🌙 ${calc.noches} noches`
         : `📅 Desde: ${fechaAR(d.desde)} · ${calc.meses} meses\n📄 Garantía: ${d.garantia}`,
       `👥 Personas: ${d.personas}`,
+      ...((d.contacto || "").trim() ? [`📱 Contacto: ${d.contacto.trim()}`] : []),
       `🐾 Mascota: ${d.mascota ? "Sí" : "No"}`,
       p.modalidad === "dia"
         ? `💰 Total estimado: ${fmt(calc.total)} · Seña ${p.senia}%: ${fmt(calc.senia)}`
@@ -533,13 +632,15 @@ const whatsappUrl = telLimpio
     const texto = lineas.join("\n");
 
     $("#consulta").innerHTML = `
-      <p style="margin:0 0 8px">✅ Consulta lista. Así le llegaría al dueño:</p>
+      <p style="margin:0 0 8px">${guardada
+        ? "✅ Consulta enviada: el dueño la ve en su panel. También podés copiar el mensaje:"
+        : "✅ Consulta lista. Así le llegaría al dueño:"}</p>
+      ${guardada ? "" : `<p class="aviso-mini">No se pudo registrar en el sistema: copiá el mensaje y envialo vos.</p>`}
       <div class="msg-preview" id="msg-preview"></div>
       <div class="fila" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-        <button class="btn sec" id="volver">Editar</button>
+        <button class="btn sec" id="volver">${guardada ? "Nueva consulta" : "Editar"}</button>
         <button class="btn" id="copiar">Copiar mensaje</button>
       </div>`;
-     
     $("#msg-preview").textContent = texto;
     $("#copiar").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }
