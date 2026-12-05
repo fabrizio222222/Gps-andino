@@ -417,3 +417,41 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
   .btn, .topbar-link, .estilo-mapa button { transition: none; }
   .btn:active:not(:disabled), .topbar-link:active, .estilo-mapa button:active { transform: none; }
 }
+
+/* ───────── Textura sutil en los verdes de la marca ─────────
+   Grano: ruido SVG (feTurbulence) en línea, ~1 KB, sin imágenes ni dependencias.
+   Va como background-image DEBAJO del texto: las letras no se filtran ni se
+   desenfocan, y la variación de tono es mínima (contraste blanco/verde ≥ 6:1).
+   Sin textura en lo chico e importante: precios del mapa, etiquetas y logo. */
+:root {
+  --grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.09'/%3E%3C/svg%3E");
+  --grano-fino: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.06'/%3E%3C/svg%3E");
+  /* Trama diagonal muy tenue, como tela o corteza */
+  --trama: repeating-linear-gradient(135deg, rgba(255,255,255,.025) 0 2px, transparent 2px 7px);
+  /* Relieve orgánico: luces y sombras suaves, como follaje */
+  --relieve-bosque:
+    radial-gradient(120% 140% at 12% -20%, rgba(255,255,255,.10), transparent 55%),
+    radial-gradient(90% 120% at 95% 130%, rgba(0,0,0,.14), transparent 60%);
+  /* Volumen de botón: más claro arriba, apenas más oscuro abajo */
+  --volumen: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.06));
+}
+
+/* Encabezado: la superficie verde más grande, la textura más visible */
+.topbar { background-image: var(--grano), var(--trama), var(--relieve-bosque); }
+
+/* Botones verdes (no los claros .sec), también al pasar el mouse */
+.btn:not(.sec),
+.btn:not(.sec):hover:not(:disabled) { background-image: var(--grano-fino), var(--volumen); }
+
+/* Estados activos: solo grano fino, para no ensuciar el texto chico */
+.chip[aria-pressed="true"], .chip[aria-checked="true"], .chip[aria-selected="true"],
+.estilo-mapa button[aria-pressed="true"] { background-image: var(--grano-fino); }
+
+/* Interruptor de disponibilidad (panel de dueños) encendido */
+.switch input:checked + .slider { background-image: var(--grano-fino), var(--volumen); }
+
+/* Si el sistema pide más contraste, o al imprimir: colores planos */
+@media (prefers-contrast: more), print {
+  .topbar, .btn:not(.sec), .btn:not(.sec):hover:not(:disabled), .chip, .estilo-mapa button,
+  .switch input:checked + .slider { background-image: none !important; }
+}
