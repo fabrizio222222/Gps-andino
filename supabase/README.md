@@ -15,21 +15,19 @@ Qué hace:
   (el "Modo prueba").
 - Activa Realtime en `properties`, `inquiries` y `blocked_dates`.
 
-## 2. Configurar el login (enlace mágico)
+## 2. Configurar el login (correo y contraseña)
 
-Authentication → **Sign In / Providers**:
+Authentication → **Sign In / Providers** → Email:
 
-- Email: habilitado.
-- **Allow new users to sign up: desactivado.** Los dueños entran solo por invitación.
+- Email: habilitado (incluye el ingreso con contraseña).
+- **Allow new users to sign up: desactivado.** Las cuentas las crea solo el administrador.
 
-Authentication → **URL Configuration**:
-
-- Site URL: la URL de producción (Vercel).
-- Redirect URLs: agregá `http://localhost:5173/**` y `https://<tu-dominio>/**`.
+No hace falta configurar Redirect URLs para ingresar: el login no usa enlaces por correo.
 
 ## 3. Crear tu usuario admin
 
-1. Authentication → Users → **Invite user** → tu email.
+1. Authentication → Users → **Add user → Create new user**: tu email y una contraseña,
+   con **Auto Confirm User** marcado.
 2. En el SQL Editor:
 
 ```sql
@@ -39,23 +37,26 @@ where id = (select id from auth.users where email = 'TU_EMAIL');
 
 ## 4. Dar de alta un dueño y asignarle cabañas
 
-1. Authentication → Users → **Invite user** → email del dueño.
+1. Authentication → Users → **Add user → Create new user** → email y contraseña del dueño,
+   con **Auto Confirm User** marcado. Pasale la contraseña por un canal privado.
 2. En el SQL Editor:
 
 ```sql
--- rol
+-- rol (sin esto, el ingreso dice "Tu cuenta no tiene un perfil de dueño habilitado")
 update public.profiles set role = 'owner', display_name = 'Nombre del dueño'
 where id = (select id from auth.users where email = 'EMAIL_DEL_DUEÑO');
 
--- cabañas (por nombre o por id)
+-- cabañas existentes (por nombre o por id); las nuevas las carga el dueño desde su panel
 update public.properties
 set owner_id = (select id from auth.users where email = 'EMAIL_DEL_DUEÑO')
 where name in ('Cabaña del Bosque');
 ```
 
-El dueño entra desde **Panel para dueños** (`#ingresar`) con su email y recibe el enlace.
+El dueño entra desde **Panel para dueños** (`#ingresar`) con su correo y contraseña.
 
-Para quitarle el acceso: `update public.profiles set role = null where id = ...`.
+- Cambiar la contraseña de un dueño: Authentication → Users → el usuario → **Reset password**
+  (le llega un correo) o editarla desde el panel de Supabase.
+- Quitarle el acceso: `update public.profiles set role = null where id = ...`.
 
 ## 5. Vistas de dueño en el sitio
 
@@ -63,29 +64,25 @@ Hay dos rutas, y **no existe una ruta `#admin`**: el admin usa el mismo panel y 
 
 | Ruta | Qué muestra |
 |---|---|
-| `#ingresar` | Formulario de correo → enlace mágico. Muestra "enviado", el error y la cuenta regresiva para reenviar. Con sesión: "Ir a mi panel" / "Salir". |
-| `#duenio` | Sin sesión → pasa a `#ingresar`. Con sesión sin rol → aviso "sin permiso de dueño". Con `owner`: sus alojamientos (disponibilidad) y sus consultas (estado, nota, aviso en vivo). Con `admin`: lo mismo, pero de todos. |
+| `#ingresar` | Correo + contraseña (con botón para mostrarla). Al ingresar pasa a `#duenio`. Con sesión: "Ir a mi panel" / "Salir". |
+| `#duenio` | Sin sesión → pasa a `#ingresar`. Con `owner`: sus alojamientos y sus consultas. Con `admin`: lo mismo, pero de todos. |
 
-- `auth.js`: sesión, rol y vuelta del enlace. El rol se lee de `public.profiles`, nunca de `user_metadata`.
+- `auth.js`: sesión, rol e ingreso (`signInWithPassword`). El rol se lee de `public.profiles`, nunca de `user_metadata`.
+  Si la contraseña es correcta pero la cuenta no tiene rol en `profiles`, se cierra la sesión y se muestra el motivo.
 - `owner.js`: las dos vistas.
 - `app.js`: solo oculta el catálogo y le pasa la vista a `owner.js`.
 
 El rol en el navegador solo decide **qué se muestra**; lo que se puede leer o escribir lo deciden las políticas RLS.
 
-El enlace vuelve a `/?ir=duenio&code=…`. `auth.js` canjea el código, limpia la URL y deja `#duenio`
-(o `#ingresar` con el mensaje de error). No hay redirecciones automáticas en bucle.
-
-## 6. Errores frecuentes del enlace
+## 6. Errores frecuentes al ingresar
 
 | Mensaje en `#ingresar` | Causa | Qué hacer |
 |---|---|---|
-| "El enlace venció o ya se usó" | El enlace tiene un solo uso y vence (1 h por defecto; Authentication → Email). | Pedir uno nuevo. |
-| "El enlace se abrió en otro navegador o dispositivo" | Flujo PKCE: el enlace solo sirve en el navegador donde se pidió. También aparece al reabrir un enlace ya usado. | Abrirlo en el mismo navegador, o pedir uno nuevo desde ese dispositivo. |
-| "Ese correo no está habilitado como dueño" | El correo no existe en Auth (el registro está desactivado y se pide con `shouldCreateUser: false`). | Invitarlo (paso 4). |
-| "Ya pediste un enlace hace poco. Podés pedir otro en N segundos" | Límite de Supabase: un envío por correo cada 60 s (y un tope por hora; Authentication → Rate Limits). | Esperar la cuenta regresiva. |
-| Entra pero dice "esta cuenta no tiene permiso de dueño" | `profiles.role` es `null`. | `update public.profiles set role = 'owner' …` (paso 4). |
-| "No se pudo verificar tu permiso de dueño" | No se pudo leer `profiles` (migración sin aplicar o problema de red). | Aplicar la migración (paso 1) y tocar "Reintentar". |
-| El enlace lleva a otra página o a la Site URL | La URL de vuelta no está en Redirect URLs (por ejemplo, el servidor local arrancó en 5174 en vez de 5173). | Agregar la URL en Authentication → URL Configuration, o liberar el puerto 5173. |
+| "Correo o contraseña incorrectos." | El correo no existe en Auth o la contraseña no coincide. | Revisar los datos, o crear/restablecer la cuenta (paso 4). |
+| "Tu cuenta no tiene un perfil de dueño habilitado…" | `profiles.role` es `null`. | `update public.profiles set role = 'owner' …` (paso 4). |
+| "Tu correo todavía no está confirmado…" | Se creó el usuario sin **Auto Confirm User**. | Authentication → Users → el usuario → confirmar el correo. |
+| "No se pudo verificar tu permiso de dueño…" | No se pudo leer `profiles` (migración sin aplicar o problema de red). | Aplicar la migración (paso 1) y volver a intentar. |
+| "Hiciste demasiados intentos seguidos…" | Límite de intentos de Supabase (Authentication → Rate Limits). | Esperar un minuto. |
 | El panel dice "Sin aviso en vivo" | `inquiries` no está en la publicación `supabase_realtime`. | Database → Publications, o volver a correr la migración. |
 
 Para revisar el estado en el navegador: consola → `gpsAuth.estado()` (sesión, `role`, `error`).

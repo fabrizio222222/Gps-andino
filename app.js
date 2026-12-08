@@ -489,8 +489,8 @@
     a.textContent = est.role ? "Mi panel" : est.session ? "Mi cuenta" : "Panel para dueños";
     a.href = "#duenio";
   }
-  // auth.js procesa la vuelta del enlace mágico y deja el hash en #duenio o #ingresar
-  // (con replaceState, que no dispara hashchange): al estar listo se rutea una vez.
+  // auth.js lee la sesión guardada; al estar listo se rutea una vez (#duenio / #ingresar).
+  // Al ingresar con correo y contraseña, owner.js pasa a #duenio.
   // Va antes de cargar el catálogo, así las vistas de dueño funcionan aunque este falle.
   if (window.gpsAuth) {
     window.gpsAuth.onCambio(actualizarLinkDuenio);

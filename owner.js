@@ -39,7 +39,7 @@
     else renderDuenio(est);
   }
 
-  // Si la sesión cambia (otra pestaña, salir, vuelve el enlace) se redibuja la vista.
+  // Si la sesión cambia (otra pestaña, ingresar, salir) se redibuja la vista.
   if (auth) {
     auth.onCambio((est) => {
       if (raiz && claveDe(est) !== claveAuth) render();
@@ -91,7 +91,7 @@
     raiz.innerHTML = marco(`
       <div class="panel-head"><div>
         <h2>Acceso de dueños</h2>
-        <p class="card-loc">Te enviamos un enlace a tu correo para entrar, sin contraseña.</p>
+        <p class="card-loc">Ingresá con tu correo y contraseña habilitados.</p>
       </div></div>
       <div id="ing-aviso" role="status" aria-live="polite"></div>
       <form class="form" id="ing-form" novalidate>
@@ -99,64 +99,70 @@
           <input type="email" name="email" required autocomplete="email" inputmode="email"
                  placeholder="nombre@correo.com" value="${esc(sessionStorage.getItem(SS_EMAIL) || "")}">
         </label>
-        <button class="btn full" type="submit" id="ing-btn">Enviarme el enlace</button>
+        <label>Contraseña
+          <span class="campo-clave">
+            <input type="password" name="password" required autocomplete="current-password" placeholder="Tu contraseña">
+            <button type="button" class="ver-clave" id="ing-ver" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">👁</button>
+          </span>
+        </label>
+        <button class="btn full" type="submit" id="ing-btn">Ingresar</button>
       </form>
       <p class="card-loc">Solo pueden entrar dueños habilitados por GPSAndino.</p>`);
 
     const form = raiz.querySelector("#ing-form");
-    const input = form.email;
+    const inputEmail = form.elements.email;
+    const inputClave = form.elements.password;
     const btn = raiz.querySelector("#ing-btn");
+    const verBtn = raiz.querySelector("#ing-ver");
     const avisoEl = raiz.querySelector("#ing-aviso");
     const setAviso = (html, tipo = "") => { avisoEl.innerHTML = html ? `<div class="aviso ${tipo}">${html}</div>` : ""; };
 
-    // Error que trajo la vuelta del enlace (vencido, otro navegador, etc.)
+    // Error que quedó del último intento (por ejemplo, cuenta sin perfil habilitado)
     if (est.error) setAviso(esc(est.error.texto), "no");
+    (inputEmail.value ? inputClave : inputEmail).focus({ preventScroll: true });
 
-    // Cuenta regresiva del botón mientras Supabase no permite otro envío
-    let timer = null;
-    const textoBtn = (enviado) => (enviado ? "Reenviar el enlace" : "Enviarme el enlace");
-    let yaEnviado = false;
-    function actualizarEspera() {
-      const s = auth.esperaRestante();
-      if (s > 0) {
-        btn.disabled = true;
-        btn.textContent = `${textoBtn(yaEnviado)} (${s} s)`;
-      } else {
-        btn.disabled = false;
-        btn.textContent = textoBtn(yaEnviado);
-        clearInterval(timer);
-        timer = null;
-      }
-    }
-    function arrancarEspera() {
-      actualizarEspera();
-      if (!timer && auth.esperaRestante() > 0) timer = setInterval(actualizarEspera, 1000);
-    }
-    limpiezas.push(() => clearInterval(timer));
-    arrancarEspera();
+    // Mostrar / ocultar la contraseña
+    verBtn.addEventListener("click", () => {
+      const ver = inputClave.type === "password";
+      inputClave.type = ver ? "text" : "password";
+      const texto = ver ? "Ocultar contraseña" : "Mostrar contraseña";
+      verBtn.setAttribute("aria-pressed", String(ver));
+      verBtn.setAttribute("aria-label", texto);
+      verBtn.title = texto;
+      verBtn.textContent = ver ? "🙈" : "👁";
+      inputClave.focus();
+    });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const email = input.value.trim();
-      if (!email) { setAviso("Escribí tu correo.", "no"); input.focus(); return; }
+      const email = inputEmail.value.trim();
+      const password = inputClave.value;
+      if (!email) { setAviso("Escribí tu correo.", "no"); inputEmail.focus(); return; }
+      if (!password) { setAviso("Escribí tu contraseña.", "no"); inputClave.focus(); return; }
       sessionStorage.setItem(SS_EMAIL, email);
+      setAviso("");
       btn.disabled = true;
-      btn.textContent = "Enviando…";
-      input.disabled = true;
+      btn.textContent = "Ingresando…";
+      inputEmail.disabled = true;
+      inputClave.disabled = true;
+      verBtn.disabled = true;
 
-      const r = await auth.enviarEnlace(email);
-      if (!raiz || vista !== "ingresar") return; // el usuario se fue de la vista
-      input.disabled = false;
+      const r = await auth.ingresar(email, password);
+      if (!raiz || vista !== "ingresar" || !raiz.contains(form)) return; // la vista cambió
 
       if (r.ok) {
-        yaEnviado = true;
-        setAviso(`✉️ Te enviamos un enlace a <strong>${esc(r.email)}</strong>.<br>
-          Abrilo <strong>en este mismo navegador</strong>. Puede tardar unos minutos; si no llega, revisá spam o correo no deseado.`, "ok");
-      } else {
-        setAviso(esc(r.error.texto), "no");
-        if (r.error.tipo === "correo_invalido") input.focus();
+        // owner y admin usan el mismo panel; la guardia de #duenio decide qué muestra
+        location.hash = "duenio";
+        return;
       }
-      arrancarEspera();
+      btn.disabled = false;
+      btn.textContent = "Ingresar";
+      inputEmail.disabled = false;
+      inputClave.disabled = false;
+      verBtn.disabled = false;
+      inputClave.value = "";
+      setAviso(esc(r.error?.texto || "No se pudo iniciar sesión. Probá de nuevo."), "no");
+      (r.error?.tipo === "correo_invalido" ? inputEmail : inputClave).focus();
     });
   }
 
@@ -242,7 +248,7 @@
     const low = msg.toLowerCase();
     const status = Number(error?.status || error?.statusCode) || 0;
     if (code === "PGRST301" || status === 401 || /jwt|token.*expired/.test(low)) {
-      return { texto: "Tu sesión venció. Salí y volvé a ingresar con un enlace nuevo.", sesion: true };
+      return { texto: "Tu sesión venció. Salí y volvé a ingresar con tu correo y contraseña.", sesion: true };
     }
     // Mensajes propios de los triggers de la base (ya están en español)
     if (msg.startsWith("GPSAndino:")) return { texto: msg.slice("GPSAndino:".length).trim() };

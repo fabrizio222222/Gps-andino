@@ -314,6 +314,17 @@ button { font: inherit; cursor: pointer; }
 /* Vistas de dueño (#ingresar, #duenio): reemplazan al catálogo */
 .aviso.ok { background: #e6f3ea; color: #1f5a37; }
 .panel .volver { display: inline-block; margin-bottom: 6px; }
+/* Contraseña con botón para mostrar/ocultar (mismo aspecto que el resto de los campos) */
+.campo-clave { position: relative; display: block; }
+.campo-clave input { width: 100%; box-sizing: border-box; padding-right: 48px; }
+.ver-clave {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent;
+  font-size: 1.05rem; line-height: 1; cursor: pointer; color: var(--gris);
+}
+.ver-clave:hover:not(:disabled) { background: var(--verde-suave); }
+.ver-clave:focus-visible { outline: 3px solid var(--bosque-2); outline-offset: 1px; }
+.ver-clave:disabled { opacity: .5; cursor: default; }
 .panel .form { margin-top: 12px; }
 .panel-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 a.btn { text-decoration: none; display: inline-block; text-align: center; }

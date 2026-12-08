@@ -2,7 +2,7 @@
 // URL y clave pública vienen de .env.local, vía /config.js (window.GPS_ENV).
 (() => {
   // URL tal como llegó (antes de que supabase-js consuma ?code= o limpie la barra):
-  // auth.js la usa para detectar la vuelta del enlace mágico y sus errores.
+  // (Se conserva por compatibilidad; el ingreso es con correo y contraseña.)
   window.GPS_URL_INICIAL = location.href;
   const env = window.GPS_ENV || {};
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,7 +14,7 @@
   }
   window.gpsSupabase = window.supabase.createClient(url, key, {
     // Sesión del dueño/admin: se guarda en el navegador y se renueva sola.
-    // PKCE: el enlace mágico vuelve con ?code=… (no choca con el router por #hash).
+    // PKCE: si Supabase vuelve con ?code= (invitación o recuperación), se canjea solo.
     auth: {
       persistSession: true,
       autoRefreshToken: true,
