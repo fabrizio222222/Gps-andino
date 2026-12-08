@@ -26,6 +26,17 @@
     return [...new Set(urls)].map(esc);
   }
 
+  // Requisitos que escribe el dueño (columna requisitos, texto libre): uno por línea.
+  // Vacío, null o de otro tipo → ninguno. Se quitan viñetas al inicio y se limita el largo.
+  function lineasRequisitos(v) {
+    if (typeof v !== "string") return [];
+    return v
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*[-•*·]\s*/, "").trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 20);
+  }
+
   // Fila de public.properties -> objeto que usa la interfaz (strings ya escapados; r = fila original)
   function desdeFila(r) {
     const mensual = /mensual/i.test(r.modality || "") || r.price_unit === "mes";
@@ -74,7 +85,8 @@
       checkIn: esc(r.checkin_time),
       checkOut: esc(r.checkout_time),
       senia: Number(r.deposit_percent) || 0,
-      requisitos: requisitos.map(esc),
+      // Primero los que salen de los datos (estadía, seña, mascotas) y después los del dueño
+      requisitos: [...requisitos, ...lineasRequisitos(r.requisitos)].map(esc),
       descripcion: `${mensual ? "Alquiler mensual" : "Alquiler por día"} en ${esc(r.paraje)}, ${esc(r.locality)}.`,
       color: colores[r.locality] || "#2f6b4f",
     };
@@ -82,9 +94,15 @@
 
   async function cargarPropiedades() {
     if (!sb) throw new Error("Supabase no está configurado (revisá .env.local y reiniciá el servidor).");
-    const { data, error } = await sb.from("properties").select("*").order("created_at", { ascending: true });
+    // Público: solo alojamientos aprobados. RLS ya lo exige para visitantes, pero un dueño
+    // logueado también ve los suyos pendientes: por eso el filtro va siempre en la consulta.
+    const { data, error } = await sb
+      .from("properties")
+      .select("*")
+      .eq("estado_aprobacion", "aprobado")
+      .order("created_at", { ascending: true });
     if (error) throw error;
-    return data
+    return (data || [])
       .filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng)))
       .map(desdeFila);
   }
@@ -443,10 +461,15 @@
 
   async function refrescarDisponibilidad() {
     if (!sb || !propiedades.length) return;
-    const { data, error } = await sb.from("properties").select("id, is_available");
+    let data, error;
+    try {
+      ({ data, error } = await sb.from("properties").select("id, is_available").eq("estado_aprobacion", "aprobado"));
+    } catch (e) {
+      error = e;
+    }
     if (error) { console.error("No se pudo refrescar la disponibilidad:", error); return; }
     let cambio = false;
-    for (const fila of data) {
+    for (const fila of data || []) {
       const p = getProp(String(fila.id));
       if (p && p.disponible !== !!fila.is_available) {
         p.disponible = !!fila.is_available;
@@ -714,9 +737,14 @@ const whatsappUrl = telLimpio
       guarantee: dia ? null : d.garantia,
       comment: (d.comentario || "").trim().slice(0, 1000) || null,
     };
-    const { error } = await sb.from("inquiries").insert(fila);
-    if (error) { console.error("No se pudo registrar la consulta:", error); return false; }
-    return true;
+    try {
+      const { error } = await sb.from("inquiries").insert(fila);
+      if (error) { console.error("No se pudo registrar la consulta:", error); return false; }
+      return true;
+    } catch (e) {
+      console.error("No se pudo registrar la consulta (red):", e);
+      return false;
+    }
   }
 
   function fechaAR(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
@@ -782,8 +810,9 @@ const whatsappUrl = telLimpio
     console.error("Error leyendo public.properties:", err);
     $("#count").textContent = "Sin conexión";
     $("#empty").hidden = false;
-    $("#empty").textContent = "No se pudieron cargar los alojamientos desde Supabase. Revisá la consola y .env.local.";
-  
+    $("#empty").textContent = /failed to fetch|network|load failed/i.test(String(err?.message || err))
+      ? "No pudimos conectarnos para cargar los alojamientos. Revisá tu conexión a internet y recargá la página."
+      : "No pudimos cargar los alojamientos en este momento. Probá recargar la página en unos minutos.";
     return;
   }
 

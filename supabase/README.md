@@ -142,13 +142,33 @@ sin mostrar el ícono de imagen rota.
 Sin migrar, también funciona escribir varias URLs separadas por coma en la columna de texto,
 pero la lista `text[]` es más prolija y evita errores al copiar.
 
+## 8. Aprobación de alojamientos y carga desde el panel
+
+Ejecutá `migrations/20261208_aprobacion_y_fotos.sql` en el SQL Editor (después de las dos anteriores).
+
+- `estado_aprobacion`: `pendiente` (default) · `aprobado` (se ve en el mapa) · `pausado` (oculto).
+- En la **primera** corrida aprueba los alojamientos que ya existían, para que el mapa no quede vacío.
+- El dueño crea alojamientos desde `#duenio` → “Agregar alojamiento”: quedan a su nombre y en `pendiente`.
+- Si edita nombre, dueño, localidad, paraje, WhatsApp, ubicación, fotos o requisitos de uno **aprobado**,
+  vuelve a `pendiente`. Precio, servicios, horarios y disponibilidad no requieren revisión.
+- El dueño no puede cambiar `estado_aprobacion`, `owner_id` ni las reseñas (lo rechaza la base).
+- El admin aprueba o pausa desde el selector “Estado” de cada alojamiento en el panel, o por SQL:
+
+  ```sql
+  update public.properties set estado_aprobacion = 'aprobado' where name = 'Nombre del alojamiento';
+  ```
+
+- Fotos: bucket público `fotos_propiedades`, ruta `<uid del dueño>/<fecha>-<aleatorio>.<jpg|png|webp>`,
+  hasta 5 MB y 10 por alojamiento. Cada dueño solo sube y borra dentro de su carpeta.
+
 ## Quién ve qué
 
 | Tabla | Turista (sin cuenta) | Dueño | Admin |
 |---|---|---|---|
-| `properties` | ver todo · cambiar `is_available` de la cabaña de prueba | ver todo · editar solo las suyas (no `owner_id` ni `is_test_property`) | todo |
-| `blocked_dates` | solo rangos, vía la vista `public_blocked_dates` | las de sus cabañas | todo |
-| `inquiries` | enviar (estado `nueva`), sin leer | las suyas: cambiar estado y nota | todo |
+| `properties` | ver solo `aprobado` · cambiar `is_available` de la cabaña de prueba | ver aprobados + los suyos · crear (queda `pendiente`) · editar los suyos (no `owner_id`, `estado_aprobacion`, reseñas ni `is_test_property`) | todo |
+| `storage: fotos_propiedades` | ver por URL pública | subir/borrar en su carpeta `<uid>/` | todo |
+| `blocked_dates` | solo rangos de aprobados, vía la vista `public_blocked_dates` | las de sus cabañas | todo |
+| `inquiries` | enviar (estado `nueva`) solo a aprobados, sin leer | las suyas: cambiar estado y nota | todo |
 | `profiles` | — | la propia, sin cambiar su rol | todo |
 
 El navegador usa solo la clave pública (`NEXT_PUBLIC_SUPABASE_ANON_KEY`). La `service_role` nunca va al repo ni al front.
