@@ -37,6 +37,49 @@
       .slice(0, 20);
   }
 
+  // Teléfono cargado por el dueño -> número para wa.me (solo dígitos, con código de país).
+  // "294 434-5730", "+54 9 294 4345730", "0294 4345730" -> "5492944345730".
+  // Un número argentino de 10 dígitos sin código de país recibe 549 (celular).
+  // Si no queda un número válido devuelve "" y no se muestra el botón.
+  function telefonoWhatsApp(v) {
+    let d = String(v ?? "").replace(/\D/g, "");
+    if (d.startsWith("00")) d = d.slice(2); // prefijo internacional 00
+    if (d.length === 11 && d.startsWith("0")) d = d.slice(1); // 0 de larga distancia
+    if (d.length === 10) d = "549" + d;
+    else if (d.length === 12 && d.startsWith("54") && !d.startsWith("549")) d = "549" + d.slice(2); // 54 sin el 9 de celular
+    return d.length >= 11 && d.length <= 15 ? d : "";
+  }
+
+  function enlaceWhatsApp(r) {
+    const tel = telefonoWhatsApp(r.whatsapp);
+    if (!tel) return "";
+    const msg = `Hola, vi tu alojamiento ${String(r.name ?? "").trim()} en GPSAndino y quería consultar disponibilidad.`;
+    return `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
+  }
+
+  // Fecha de la última actualización (updated_at; si la base todavía no la tiene, created_at)
+  // -> "Actualizado hoy", "ayer", "hace 3 días", "hace 2 semanas" o "el 5 dic 2026".
+  function textoActualizado(iso) {
+    const t = Date.parse(iso || "");
+    if (!Number.isFinite(t)) return "";
+    const inicioDia = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const dias = Math.round((inicioDia(Date.now()) - inicioDia(t)) / 86400000);
+    if (dias <= 0) return "Actualizado hoy";
+    if (dias === 1) return "Actualizado ayer";
+    if (dias < 7) return `Actualizado hace ${dias} días`;
+    if (dias < 30) {
+      const s = Math.floor(dias / 7);
+      return `Actualizado hace ${s} ${s === 1 ? "semana" : "semanas"}`;
+    }
+    return "Actualizado el " + new Date(t).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" });
+  }
+  const fechaLarga = (iso) => {
+    const t = Date.parse(iso || "");
+    return Number.isFinite(t)
+      ? new Date(t).toLocaleString("es-AR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })
+      : "";
+  };
+
   // Fila de public.properties -> objeto que usa la interfaz (strings ya escapados; r = fila original)
   function desdeFila(r) {
     const mensual = /mensual/i.test(r.modality || "") || r.price_unit === "mes";
@@ -62,6 +105,10 @@
       id: String(r.id),
       ficticio: !!r.is_test_property,
       whatsapp: r.whatsapp ?? "",
+      waUrl: enlaceWhatsApp(r), // "" si no hay teléfono válido: no se muestra el botón
+      // Solo se listan aprobados; la cabaña de prueba no lleva el sello
+      verificado: r.estado_aprobacion === "aprobado" && !r.is_test_property,
+      actualizado: r.updated_at || r.created_at || null,
       // Reseñas y foto. Ojo: en la base la columna se llama "total_reseñas" (con ñ).
       total_resenas: Number(r["total_reseñas"] ?? r.total_resenas) || 0,
       estrellas_promedio: Number(r.estrellas_promedio) || 0,
@@ -329,13 +376,28 @@
       <div class="card-body">
         <h3>${p.nombre}</h3>
         <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p>
+        ${p.verificado ? selloHtml() : ""}
         <div class="card-tags">${tags}</div>
+        ${actualizadoHtml(p)}
         <div class="card-foot">
           <div class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></div>
           <button class="btn sec" data-ver="${p.id}">Ver detalle</button>
         </div>
       </div>
     </li>`;
+  }
+
+  function selloHtml() {
+    return `<span class="sello-verificado" title="Alojamiento revisado y aprobado por el equipo de GPSAndino">
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 .9l1.8 1.3 2.2-.1.7 2.1 1.8 1.3-.7 2.1.7 2.1-1.8 1.3-.7 2.1-2.2-.1L8 15.1l-1.8-1.3-2.2.1-.7-2.1L1.5 10.5l.7-2.1-.7-2.1 1.8-1.3.7-2.1 2.2.1z" fill="currentColor"/><path d="M5.3 8.2l1.8 1.8 3.6-3.7" fill="none" stroke="var(--superficie)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Verificado por GPSAndino</span>`;
+  }
+
+  function actualizadoHtml(p) {
+    const txt = textoActualizado(p.actualizado);
+    return txt
+      ? `<p class="actualizado"><time datetime="${esc(p.actualizado)}" title="${esc(fechaLarga(p.actualizado))}">${txt}</time></p>`
+      : "";
   }
 
   function render({ encuadrar = false } = {}) {
@@ -404,22 +466,41 @@
   const backdrop = $("#sheet-backdrop");
   let detalleId = null;
 
+  // Enlace compartible de cada ficha: #alojamiento=<id>. También se acepta el formato
+  // anterior #p/<id> (se normaliza sin agregar una entrada al historial).
+  const hashDe = (id) => `#alojamiento=${encodeURIComponent(id)}`;
+  const enlaceDe = (id) => location.origin + location.pathname + location.search + hashDe(id);
+  function idDesdeHash() {
+    const m = location.hash.match(/^#(?:alojamiento=|p\/)([^&#]+)$/);
+    if (!m) return null;
+    try { return decodeURIComponent(m[1]); } catch { return null; }
+  }
+
   function abrirDetalle(id) {
-    if (location.hash !== `#p/${id}`) { location.hash = `p/${id}`; return; }
+    // Cambiar el hash no recarga: dispara hashchange -> rutear -> abrirDetalle de nuevo
+    if (idDesdeHash() !== id) { location.hash = hashDe(id).slice(1); return; }
+    if (location.hash !== hashDe(id)) history.replaceState(null, "", hashDe(id));
+    const p = getProp(id);
+    const yaAbierto = detalleId === id;
     detalleId = id;
-    delete fotoActual[id]; // al abrir, el carrusel arranca en la primera foto
+    if (!yaAbierto) delete fotoActual[id]; // al abrir, el carrusel arranca en la primera foto
     resaltarPin(id);
     renderDetalle();
     sheet.hidden = false;
     backdrop.hidden = false;
     document.body.style.overflow = "hidden";
+    // Centrar el mapa en el pin: al cerrar la ficha (o en un enlace directo) queda a la vista
+    if (!yaAbierto && p) {
+      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 14), { duration: animar ? 0.6 : 0, animate: animar });
+    }
   }
   function cerrarDetalle() {
     detalleId = null;
     sheet.hidden = true;
     backdrop.hidden = true;
     document.body.style.overflow = "";
-    if (location.hash.startsWith("#p/")) history.replaceState(null, "", location.pathname);
+    if (idDesdeHash()) history.replaceState(null, "", location.pathname + location.search);
   }
   backdrop.addEventListener("click", cerrarDetalle);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && detalleId) cerrarDetalle(); });
@@ -432,8 +513,8 @@
       return;
     }
     if (vistaPanel) ocultarVista();
-    const m = location.hash.match(/^#p\/(.+)$/);
-    if (m && getProp(m[1])) abrirDetalle(m[1]);
+    const id = idDesdeHash();
+    if (id && getProp(id)) abrirDetalle(id);
     else if (detalleId) cerrarDetalle();
   }
 
@@ -463,7 +544,8 @@
     if (!sb || !propiedades.length) return;
     let data, error;
     try {
-      ({ data, error } = await sb.from("properties").select("id, is_available").eq("estado_aprobacion", "aprobado"));
+      // "*" y no una lista de columnas: así funciona aunque updated_at todavía no exista
+      ({ data, error } = await sb.from("properties").select("*").eq("estado_aprobacion", "aprobado"));
     } catch (e) {
       error = e;
     }
@@ -471,9 +553,12 @@
     let cambio = false;
     for (const fila of data || []) {
       const p = getProp(String(fila.id));
-      if (p && p.disponible !== !!fila.is_available) {
+      if (!p) continue;
+      const actualizado = fila.updated_at || fila.created_at || null;
+      if (p.disponible !== !!fila.is_available || p.actualizado !== actualizado) {
         p.disponible = !!fila.is_available;
         p.r.is_available = p.disponible;
+        p.actualizado = actualizado;
         cambio = true;
       }
     }
@@ -512,20 +597,26 @@
     const estado = p.disponible
       ? `<span class="tag estado-ok">● Disponible</span>`
       : `<span class="tag estado-no">● Ocupado${p.libreDesde ? " · libre desde " + p.libreDesde : ""}</span>`;
-const telLimpio = String(p.whatsapp || p.telefono || "").replace(/\D/g, "");
-const mensaje = `Hola, vi "${p.nombre}" (${p.localidad}) en GPSAndino y quería consultar disponibilidad.`;
-const whatsappUrl = telLimpio
-  ? `https://wa.me/${telLimpio}?text=${encodeURIComponent(mensaje)}`
-  : "";
     sheet.innerHTML = `
       ${heroHtml(p)}
       <div class="sheet-content">
         <div class="card-tags">${p.ficticio ? `<span class="tag ficticio">Dueño de prueba</span>` : ""}${estado}
           <span class="tag">${esDia ? "Por día" : "Mensual"}</span></div>
+        ${actualizadoHtml(p)}
         <h2>${p.nombre}</h2>
+        ${p.verificado ? selloHtml() : ""}
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
-       ${whatsappUrl ? `<label style="display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;"><input type="checkbox" onchange="const a=this.closest('div,form,section,article')?.querySelector('a[href*=\\'wa.me\\']')||document.querySelector('a[href*=\\'wa.me\\']'); if(a){a.style.pointerEvents=this.checked?'auto':'none';a.style.opacity=this.checked?'1':'0.45';a.setAttribute('aria-disabled',String(!this.checked));}"><span>Cumplo con los requisitos</span></label><a class="btn" href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" style="pointer-events:none;opacity:0.45;" aria-disabled="true">Consultar por WhatsApp</a>` : ""}
+        <div class="ficha-acciones">
+          ${p.waUrl
+            ? `<a class="btn full btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener noreferrer">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
+                Consultar disponibilidad por WhatsApp</a>`
+            : ""}
+          <button type="button" class="btn-copiar" data-copiar-enlace aria-live="polite">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
+            <span>Copiar enlace</span></button>
+        </div>
         <p>${p.descripcion}</p>
         ${reglas}
 
@@ -540,6 +631,7 @@ const whatsappUrl = telLimpio
       </div>`;
 
     sheet.querySelector("[data-cerrar]").addEventListener("click", cerrarDetalle);
+    sheet.querySelector("[data-copiar-enlace]").addEventListener("click", (e) => copiarEnlace(e.currentTarget, p));
     prepararCarrusel(sheet.querySelector(".carrusel"), p);
     const form = sheet.querySelector("form");
     if (form) prepararForm(form, p);
@@ -630,8 +722,45 @@ const whatsappUrl = telLimpio
     requestAnimationFrame(() => ir(inicio, false));
   }
 
+  // ---------- Copiar enlace de la ficha ----------
+  async function copiarTexto(texto) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(texto);
+        return true;
+      }
+    } catch { /* sigue con el método clásico */ }
+    // Respaldo (http sin TLS, navegadores viejos): textarea fuera de pantalla + execCommand
+    const ta = document.createElement("textarea");
+    ta.value = texto;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:-9999px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, texto.length); // iOS
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  let copiarTimer;
+  async function copiarEnlace(btn, p) {
+    const ok = await copiarTexto(enlaceDe(p.id));
+    if (!btn.isConnected) return;
+    const etiqueta = btn.querySelector("span");
+    etiqueta.textContent = ok ? "¡Enlace copiado!" : "No se pudo copiar";
+    btn.classList.toggle("copiado", ok);
+    clearTimeout(copiarTimer);
+    copiarTimer = setTimeout(() => {
+      if (!btn.isConnected) return;
+      etiqueta.textContent = "Copiar enlace";
+      btn.classList.remove("copiado");
+    }, 2200);
+  }
+
   function ocupadoHtml(p) {
-    return `<div class="aviso no">Este alojamiento figura como <strong>ocupado</strong>${p.libreDesde ? ` hasta el ${p.libreDesde}` : ""}. Las consultas están pausadas.</div>
+    return `<div class="aviso no">Este alojamiento figura como <strong>ocupado</strong>${p.libreDesde ? ` hasta el ${p.libreDesde}` : ""}. Las consultas están pausadas${p.waUrl ? "; para otras fechas podés escribirle al dueño por WhatsApp" : ""}.</div>
       <button class="btn full" disabled style="margin-top:10px">Consultar disponibilidad</button>`;
   }
 
@@ -821,5 +950,11 @@ const whatsappUrl = telLimpio
 
   render({ encuadrar: false });
   if (propiedades.length) map.fitBounds(L.latLngBounds(propiedades.map((p) => [p.lat, p.lng])).pad(0.2));
+  // Enlace compartido a un alojamiento que ya no está publicado (pausado, borrado o mal copiado)
+  const idEnlace = idDesdeHash();
+  if (idEnlace && !getProp(idEnlace)) {
+    history.replaceState(null, "", location.pathname + location.search);
+    toast("Ese alojamiento ya no está publicado");
+  }
   rutear();
 })();

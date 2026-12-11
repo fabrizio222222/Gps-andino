@@ -429,7 +429,10 @@
     try {
       let q = sb.from("properties").update({ is_available: nuevo }).eq("id", fila.id);
       if (est.role !== "admin") q = q.eq("owner_id", est.user.id);
-      ({ data, error } = await q.select("is_available, estado_aprobacion").maybeSingle());
+      // updated_at lo pone la base (trigger zz_properties_touch_updated_at, migración
+      // 20261211): no se manda desde acá porque en "modo prueba" la base solo acepta
+      // cambios de is_available. Se pide "*" para leerla sin romper si aún no existe.
+      ({ data, error } = await q.select("*").maybeSingle());
     } catch (e) {
       error = e;
     }
@@ -448,6 +451,8 @@
     }
 
     fila.is_available = data.is_available;
+    if (data.updated_at) fila.updated_at = data.updated_at;
+    else console.warn("GPSAndino: properties.updated_at no existe. Corré supabase/migrations/20261211_updated_at_propiedades.sql para mostrar \"Actualizado hoy\" en el catálogo.");
     const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
     setSync(data.estado_aprobacion === "aprobado"
       ? `✓ Guardado · ${hora}. Ya se ve así en el catálogo.`

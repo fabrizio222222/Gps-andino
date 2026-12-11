@@ -169,3 +169,14 @@ Ejecutá `migrations/20261208_aprobacion_y_fotos.sql` en el SQL Editor (después
 | `profiles` | — | la propia, sin cambiar su rol | todo |
 
 El navegador usa solo la clave pública (`NEXT_PUBLIC_SUPABASE_ANON_KEY`). La `service_role` nunca va al repo ni al front.
+
+## 8. Fecha de "Actualizado hoy" en el catálogo
+
+Ejecutá `migrations/20261211_updated_at_propiedades.sql` (SQL Editor → Run; es re-ejecutable).
+
+- Agrega `properties.updated_at` (las filas existentes arrancan con su `created_at`).
+- Un trigger (`zz_properties_touch_updated_at`) la pone en `now()` en **cada** cambio del
+  alojamiento: el interruptor de disponibilidad del panel, ediciones de la ficha o la aprobación.
+  Va en la base y no en el navegador porque en "modo prueba" la base solo acepta cambios de
+  `is_available`, y así nadie puede mandar una fecha inventada.
+- Hasta que la corras, el catálogo muestra la fecha de alta (`created_at`) y el panel avisa en la consola.

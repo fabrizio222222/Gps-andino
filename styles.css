@@ -676,3 +676,35 @@ input[type="checkbox"] { accent-color: var(--acento); }
 .leaflet-container .leaflet-bar a:hover { background: var(--elevado); color: var(--acento-2); }
 .leaflet-container .leaflet-bar a.leaflet-disabled { background: var(--superficie); color: #5F7C70; }
 .leaflet-container .leaflet-control-attribution { border-top-left-radius: 6px; }
+
+/* Sello "Verificado por GPSAndino": dorado sobre verde, discreto */
+.sello-verificado {
+  display: inline-flex; align-items: center; gap: 4px; width: fit-content;
+  margin: 5px 0 0; padding: 2px 8px 2px 4px; border-radius: 99px;
+  font-size: .68rem; font-weight: 600; letter-spacing: .2px; line-height: 1.5;
+  color: var(--acento); background: rgba(200,169,106,.09); border: 1px solid rgba(200,169,106,.32);
+}
+.sello-verificado svg { width: 14px; height: 14px; flex: none; }
+.sheet-content .sello-verificado { margin: 6px 0 4px; font-size: .74rem; }
+.sheet-content .sello-verificado svg { width: 15px; height: 15px; }
+
+/* Última actualización, junto al estado de disponibilidad */
+.actualizado { margin: -2px 0 6px; font-size: .72rem; color: var(--gris); }
+.actualizado time::before { content: "↻ "; color: var(--acento); }
+.sheet-content .actualizado { margin: -2px 0 10px; }
+
+/* Acciones de la ficha: WhatsApp (botón principal) y copiar enlace (sutil) */
+.ficha-acciones { display: grid; gap: 10px; justify-items: center; margin: 14px 0 6px; }
+a.btn.btn-wa { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; line-height: 1.25; }
+.btn-wa svg { width: 20px; height: 20px; flex: none; }
+.btn-copiar {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px;
+  border-radius: 99px; border: 1px solid var(--borde); background: transparent;
+  color: var(--gris); font: inherit; font-size: .82rem; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.btn-copiar svg { width: 15px; height: 15px; flex: none; }
+.btn-copiar:hover { color: var(--tinta); border-color: var(--borde-fuerte); background: var(--elevado); }
+.btn-copiar:focus-visible { outline: 3px solid var(--acento-2); outline-offset: 2px; }
+.btn-copiar.copiado { color: var(--ok); border-color: rgba(111,203,151,.45); background: rgba(111,203,151,.1); }
+@media (prefers-reduced-motion: reduce) { .btn-copiar { transition: none; } }
