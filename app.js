@@ -59,11 +59,29 @@
 
   // Fecha de la última actualización (updated_at; si la base todavía no la tiene, created_at)
   // -> "Actualizado hoy", "ayer", "hace 3 días", "hace 2 semanas" o "el 5 dic 2026".
-  function textoActualizado(iso) {
+  // Días de calendario entre la fecha y hoy (0 = hoy); null si la fecha no sirve
+  function diasDesde(iso) {
     const t = Date.parse(iso || "");
-    if (!Number.isFinite(t)) return "";
+    if (!Number.isFinite(t)) return null;
     const inicioDia = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
-    const dias = Math.round((inicioDia(Date.now()) - inicioDia(t)) / 86400000);
+    return Math.round((inicioDia(Date.now()) - inicioDia(t)) / 86400000);
+  }
+
+  // Fecha de una reseña: "Hoy", "Ayer", "Hace 3 días", "Hace 2 semanas" o "oct 2026"
+  function fechaResena(iso) {
+    const dias = diasDesde(iso);
+    if (dias === null) return "";
+    if (dias <= 0) return "Hoy";
+    if (dias === 1) return "Ayer";
+    if (dias < 7) return `Hace ${dias} días`;
+    if (dias < 30) { const s = Math.floor(dias / 7); return `Hace ${s} ${s === 1 ? "semana" : "semanas"}`; }
+    return new Date(iso).toLocaleDateString("es-AR", { month: "short", year: "numeric" }).replace(".", "");
+  }
+
+  function textoActualizado(iso) {
+    const dias = diasDesde(iso);
+    if (dias === null) return "";
+    const t = Date.parse(iso);
     if (dias <= 0) return "Actualizado hoy";
     if (dias === 1) return "Actualizado ayer";
     if (dias < 7) return `Actualizado hace ${dias} días`;
@@ -149,9 +167,67 @@
       .eq("estado_aprobacion", "aprobado")
       .order("created_at", { ascending: true });
     if (error) throw error;
-    return (data || [])
+    const lista = (data || [])
       .filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng)))
       .map(desdeFila);
+    await cargarResumenResenas(lista);
+    return lista;
+  }
+
+  // Promedio y cantidad de reseñas APROBADAS (vista resenas_resumen, migración 20261212).
+  // Si la vista no responde, quedan los valores de properties (estrellas_promedio / total_reseñas).
+  async function cargarResumenResenas(lista) {
+    if (!sb || !lista.length) return false;
+    let data, error;
+    try {
+      ({ data, error } = await sb.from("resenas_resumen").select("alojamiento_id, total, promedio"));
+    } catch (e) { error = e; }
+    if (error) { console.warn("Reseñas: no se pudo leer el resumen (¿falta la migración 20261212_resenas.sql?)", error); return false; }
+    const porId = new Map((data || []).map((f) => [String(f.alojamiento_id), f]));
+    let cambio = false;
+    for (const p of lista) {
+      const f = porId.get(p.id);
+      const total = f ? Number(f.total) || 0 : 0;
+      const promedio = f ? Number(f.promedio) || 0 : 0;
+      if (p.total_resenas !== total || p.estrellas_promedio !== promedio) cambio = true;
+      p.total_resenas = total;
+      p.estrellas_promedio = promedio;
+    }
+    return cambio;
+  }
+
+  const MAX_RESENAS = 10; // la vista ya corta en 10; acá también, por las dudas
+  const resenasCache = new Map(); // id → { estado: "cargando" | "ok" | "error", lista }
+
+  async function cargarResenas(id) {
+    const previo = resenasCache.get(id);
+    if (previo && previo.estado !== "error") return previo;
+    const entrada = { estado: "cargando", lista: [] };
+    resenasCache.set(id, entrada);
+    let data, error;
+    try {
+      ({ data, error } = await sb
+        .from("resenas_publicas")
+        .select("id, nombre_huesped, puntuacion, comentario, created_at")
+        .eq("alojamiento_id", id)
+        .order("created_at", { ascending: false })
+        .limit(MAX_RESENAS));
+    } catch (e) { error = e; }
+    if (error) {
+      console.warn("Reseñas: no se pudieron leer las reseñas:", error);
+      entrada.estado = "error";
+    } else {
+      entrada.estado = "ok";
+      entrada.lista = (data || []).slice(0, MAX_RESENAS);
+    }
+    return entrada;
+  }
+
+  const textoResenas = (n) => `${n} ${n === 1 ? "reseña" : "reseñas"}`;
+  // "★ 4.9 (8 reseñas)"; con promedio cargado a mano pero sin cantidad, solo el promedio
+  function resumenEstrellas(p) {
+    if (!(p.estrellas_promedio > 0)) return "";
+    return `★ ${p.estrellas_promedio.toFixed(1)}${p.total_resenas > 0 ? ` (${textoResenas(p.total_resenas)})` : ""}`;
   }
 
   const filtros = { localidad: "Todas", modalidad: "Todas", disponible: false, mascotas: false, wifi: false };
@@ -361,11 +437,8 @@
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
       p.wifi ? `<span class="tag">📶 ${p.wifiDetalle}</span>` : "",
     ].join("");
-    // Con promedio pero sin cantidad cargada, se muestra igual el promedio.
-    const cantResenas = p.total_resenas;
-    const promedio = p.estrellas_promedio;
-    const ratingTexto = promedio > 0
-      ? `★ ${promedio.toFixed(1)}${cantResenas > 0 ? ` (${cantResenas})` : ""}`
+    const ratingTexto = resumenEstrellas(p)
+      ? `<span class="estrellas-resumen">${resumenEstrellas(p)}</span>`
       : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
       <div class="thumb" style="background:${p.color}">
@@ -562,7 +635,13 @@
         cambio = true;
       }
     }
-    if (!cambio) return;
+    // En el panel se pudieron aprobar reseñas: se vuelven a pedir
+    resenasCache.clear();
+    if (await cargarResumenResenas(propiedades)) cambio = true;
+    if (!cambio) {
+      if (detalleId) pintarResenas(getProp(detalleId));
+      return;
+    }
     render();
     if (detalleId) renderDetalle();
   }
@@ -604,6 +683,9 @@
           <span class="tag">${esDia ? "Por día" : "Mensual"}</span></div>
         ${actualizadoHtml(p)}
         <h2>${p.nombre}</h2>
+        ${resumenEstrellas(p)
+          ? `<button type="button" class="resumen-resenas" data-ir-resenas>${resumenEstrellas(p)}</button>`
+          : ""}
         ${p.verificado ? selloHtml() : ""}
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
@@ -626,14 +708,32 @@
         <h4>Requisitos</h4>
         <ul class="reqs">${p.requisitos.map((r) => `<li>${r}</li>`).join("")}</ul>
 
+        <section class="resenas" aria-labelledby="tit-resenas">
+          <h4 id="tit-resenas">Experiencias de huéspedes</h4>
+          <div data-resenas-lista aria-live="polite"><p class="card-loc">Cargando reseñas…</p></div>
+          ${resenaEnviada.has(p.id)
+            ? confirmacionResenaHtml()
+            : `<details class="resena-nueva">
+                <summary>Dejar una reseña</summary>
+                ${formResenaHtml()}
+              </details>`}
+        </section>
+
         <h4>Consulta</h4>
         <div id="consulta">${p.disponible ? formHtml(p) : ocupadoHtml(p)}</div>
       </div>`;
 
     sheet.querySelector("[data-cerrar]").addEventListener("click", cerrarDetalle);
     sheet.querySelector("[data-copiar-enlace]").addEventListener("click", (e) => copiarEnlace(e.currentTarget, p));
+    sheet.querySelector("[data-ir-resenas]")?.addEventListener("click", () => {
+      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sheet.querySelector(".resenas").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
+    });
+    const formResena = sheet.querySelector(".resena-form");
+    if (formResena) prepararFormResena(formResena, p);
+    pintarResenas(p);
     prepararCarrusel(sheet.querySelector(".carrusel"), p);
-    const form = sheet.querySelector("form");
+    const form = sheet.querySelector("#consulta form");
     if (form) prepararForm(form, p);
   }
 
@@ -720,6 +820,149 @@
     const inicio = Math.min(fotoActual[p.id] || 0, n - 1);
     marcar(inicio);
     requestAnimationFrame(() => ir(inicio, false));
+  }
+
+  // ---------- Reseñas de huéspedes ----------
+  // Lectura: vista resenas_publicas (solo aprobadas, máx. 10 por alojamiento).
+  // Envío: insert en resenas; la base lo deja siempre con aprobada = false.
+  const MAX_COMENTARIO = 280;
+  const resenaEnviada = new Set(); // ids con reseña enviada en esta visita
+
+  const estrellasTexto = (n) => "★".repeat(n) + "☆".repeat(5 - n);
+
+  function resenaHtml(r) {
+    const n = Math.max(1, Math.min(5, Math.round(Number(r.puntuacion) || 0)));
+    const fecha = fechaResena(r.created_at);
+    return `<li class="resena">
+      <div class="resena-top">
+        <strong>${esc(r.nombre_huesped || "Huésped")}</strong>
+        <span class="resena-estrellas" role="img" aria-label="${n} de 5 estrellas">${estrellasTexto(n)}</span>
+      </div>
+      ${fecha ? `<time class="resena-fecha" datetime="${esc(r.created_at)}">${fecha}</time>` : ""}
+      ${r.comentario ? `<p class="resena-texto">${esc(r.comentario)}</p>` : ""}
+    </li>`;
+  }
+
+  async function pintarResenas(p) {
+    if (!p || !sb) return;
+    const dibujar = (entrada) => {
+      if (detalleId !== p.id) return; // se cerró o se abrió otra ficha mientras cargaba
+      const el = sheet.querySelector("[data-resenas-lista]");
+      if (!el) return;
+      if (entrada.estado === "error") {
+        el.innerHTML = `<p class="resenas-vacio">No pudimos cargar las reseñas en este momento.</p>`;
+      } else if (!entrada.lista.length) {
+        el.innerHTML = `<p class="resenas-vacio">Sé el primero en compartir tu experiencia en este alojamiento.</p>`;
+      } else {
+        el.innerHTML = `<ul class="resenas-lista">${entrada.lista.slice(0, MAX_RESENAS).map(resenaHtml).join("")}</ul>`;
+      }
+    };
+    const previa = resenasCache.get(p.id);
+    if (previa?.estado === "ok") { dibujar(previa); return; }
+    dibujar(await cargarResenas(p.id));
+  }
+
+  function formResenaHtml() {
+    const estrellas = [1, 2, 3, 4, 5]
+      .map((n) => `<label class="estrella on" title="${n} ${n === 1 ? "estrella" : "estrellas"}">
+          <input type="radio" name="puntuacion" value="${n}" ${n === 5 ? "checked" : ""}>
+          <span aria-hidden="true">★</span><span class="sr-solo">${n} ${n === 1 ? "estrella" : "estrellas"}</span>
+        </label>`)
+      .join("");
+    return `<form class="form resena-form" novalidate>
+      <label>Tu nombre<input type="text" name="nombre" maxlength="60" autocomplete="given-name" placeholder="Ej: Laura" required></label>
+      <fieldset class="estrellas-input">
+        <legend>Tu puntuación</legend>
+        <div class="estrellas-opciones">${estrellas}</div>
+        <span class="estrellas-valor" data-valor-estrellas>5 de 5</span>
+      </fieldset>
+      <label>Tu experiencia
+        <textarea name="comentario" rows="3" maxlength="${MAX_COMENTARIO}" placeholder="¿Qué te gustó? ¿Qué tendría que saber el próximo huésped?"></textarea>
+      </label>
+      <p class="contador" data-contador aria-live="polite">0/${MAX_COMENTARIO}</p>
+      <label class="trampa" aria-hidden="true">No completar<input type="text" name="sitio" tabindex="-1" autocomplete="off"></label>
+      <p class="err" data-err role="alert"></p>
+      <button class="btn full" type="submit">Enviar reseña</button>
+    </form>`;
+  }
+
+  function confirmacionResenaHtml() {
+    return `<div class="aviso ok resena-gracias" role="status">¡Gracias! Tu reseña fue enviada y será visible tras ser revisada.</div>`;
+  }
+
+  function prepararFormResena(form, p) {
+    const etiquetas = [...form.querySelectorAll(".estrella")];
+    const valorEl = form.querySelector("[data-valor-estrellas]");
+    const valorActual = () => Number(form.querySelector('input[name="puntuacion"]:checked')?.value) || 5;
+    const pintarEstrellas = (v) => etiquetas.forEach((l, i) => l.classList.toggle("on", i < v));
+    const fijar = () => { const v = valorActual(); pintarEstrellas(v); valorEl.textContent = `${v} de 5`; };
+    form.addEventListener("change", (e) => { if (e.target.name === "puntuacion") fijar(); });
+    etiquetas.forEach((l, i) => {
+      l.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") pintarEstrellas(i + 1); });
+      l.addEventListener("pointerleave", fijar);
+    });
+
+    form.nombre.addEventListener("input", () => { form.querySelector("[data-err]").textContent = ""; });
+    const ta = form.comentario;
+    const contador = form.querySelector("[data-contador]");
+    ta.addEventListener("input", () => {
+      const n = ta.value.length;
+      contador.textContent = `${n}/${MAX_COMENTARIO}`;
+      contador.classList.toggle("cerca", n >= MAX_COMENTARIO - 20);
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = form.querySelector("[data-err]");
+      const nombre = form.nombre.value.trim();
+      const comentario = ta.value.trim().slice(0, MAX_COMENTARIO);
+      if (!nombre) { err.textContent = "Escribí tu nombre."; form.nombre.focus(); return; }
+      err.textContent = "";
+      const btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      btn.textContent = "Enviando…";
+
+      // Campo trampa: solo lo completan los bots. Se finge el envío.
+      let ok = !!form.sitio.value;
+      let texto = "";
+      if (!ok) ({ ok, texto } = await guardarResena(p, { nombre, puntuacion: valorActual(), comentario }));
+      if (!form.isConnected) return;
+      if (!ok) {
+        btn.disabled = false;
+        btn.textContent = "Enviar reseña";
+        err.textContent = texto;
+        return;
+      }
+      resenaEnviada.add(p.id);
+      form.closest(".resena-nueva").outerHTML = confirmacionResenaHtml();
+    });
+  }
+
+  async function guardarResena(p, { nombre, puntuacion, comentario }) {
+    if (!sb) return { ok: false, texto: "No hay conexión con la base de datos. Probá recargar la página." };
+    const fila = {
+      alojamiento_id: p.r.id,
+      nombre_huesped: nombre.slice(0, 60),
+      puntuacion: Math.max(1, Math.min(5, puntuacion)),
+      comentario: comentario || null,
+      aprobada: false,
+    };
+    try {
+      // Sin .select(): el público no puede leer la tabla (RLS), solo enviar.
+      const { error } = await sb.from("resenas").insert(fila);
+      if (!error) return { ok: true };
+      console.error("No se pudo guardar la reseña:", error);
+      const msg = String(error.message || "");
+      return {
+        ok: false,
+        texto: msg.startsWith("GPSAndino:")
+          ? msg.slice("GPSAndino:".length).trim()
+          : "No pudimos enviar tu reseña. Probá de nuevo en unos minutos.",
+      };
+    } catch (e) {
+      console.error("No se pudo guardar la reseña (red):", e);
+      return { ok: false, texto: "No pudimos enviar tu reseña: revisá tu conexión e intentá de nuevo." };
+    }
   }
 
   // ---------- Copiar enlace de la ficha ----------

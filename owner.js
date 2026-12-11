@@ -203,11 +203,16 @@
       <section class="panel-seccion" aria-labelledby="tit-consultas">
         <h3 id="tit-consultas">Consultas recibidas</h3>
         <div id="consultas"></div>
+      </section>
+      <section class="panel-seccion" aria-labelledby="tit-resenas-pend">
+        <h3 id="tit-resenas-pend">Reseñas pendientes</h3>
+        <div id="resenas-pend"></div>
       </section>`,
       { angosto: false });
     engancharSalir();
     panelAlojamientos(raiz.querySelector("#props"), est);
     panelConsultas(raiz.querySelector("#consultas"), est);
+    panelResenas(raiz.querySelector("#resenas-pend"), est);
   }
 
   // ---------- Panel: mis alojamientos (lista, alta, edición, fotos) ----------
@@ -1095,6 +1100,114 @@
       refrescarResumen();
     }
 
+    cargar();
+  }
+
+  // ---------- Panel: reseñas pendientes ----------
+  // Seguridad real en Supabase (supabase/migrations/20261212_resenas.sql):
+  //  - Admin: ve, aprueba y elimina todas.
+  //  - Dueño: ve y aprueba las de SUS alojamientos; no puede eliminarlas ni editarlas
+  //    (así no puede borrar una reseña negativa: eso lo decide GPSAndino).
+  function panelResenas(el, est) {
+    if (!sb) return;
+    const esAdmin = est.role === "admin";
+    el.innerHTML = `
+      <div class="consultas-head">
+        <p class="card-loc">${esAdmin
+          ? "Se publican al aprobarlas. Eliminá las que sean spam o no correspondan."
+          : "Las reseñas de tus alojamientos se publican al aprobarlas. Si alguna es spam, avisá a GPSAndino para que la elimine."}</p>
+        <button class="link" type="button" data-recargar-resenas>Actualizar</button>
+      </div>
+      <div data-resenas-estado><p class="card-loc">Cargando reseñas…</p></div>
+      <ul class="consulta-lista" data-resenas-lista></ul>`;
+    const estadoEl = el.querySelector("[data-resenas-estado]");
+    const listaEl = el.querySelector("[data-resenas-lista]");
+
+    const estrellas = (n) => { const v = Math.max(1, Math.min(5, Math.round(Number(n) || 0))); return "★".repeat(v) + "☆".repeat(5 - v); };
+    const vacio = () => {
+      if (!listaEl.children.length) estadoEl.innerHTML = `<div class="aviso">No hay reseñas pendientes de revisión.</div>`;
+    };
+
+    function itemHtml(r, nombres) {
+      return `<li class="consulta resena-pend" data-id="${esc(r.id)}">
+        <div class="consulta-top">
+          <div>
+            <strong>${esc(r.nombre_huesped || "Sin nombre")}</strong>
+            <span class="card-loc">· ${esc(nombres.get(String(r.alojamiento_id)) || "Alojamiento")}</span><br>
+            <span class="card-loc">Enviada el ${cuando(r.created_at)}</span>
+          </div>
+          <span class="resena-estrellas" role="img" aria-label="${Number(r.puntuacion) || 0} de 5 estrellas">${estrellas(r.puntuacion)}</span>
+        </div>
+        ${r.comentario ? `<p class="consulta-com">${esc(r.comentario)}</p>` : `<p class="card-loc">Sin comentario, solo puntuación.</p>`}
+        <div class="resena-acciones">
+          <span class="sync" data-sync role="status" aria-live="polite"></span>
+          ${esAdmin ? `<button class="btn sec" type="button" data-eliminar>Eliminar</button>` : ""}
+          <button class="btn" type="button" data-aprobar>Aprobar</button>
+        </div>
+      </li>`;
+    }
+
+    async function accion(li, tipo) {
+      const id = li.dataset.id;
+      const botones = li.querySelectorAll("button");
+      const sync = li.querySelector("[data-sync]");
+      botones.forEach((b) => { b.disabled = true; });
+      sync.textContent = tipo === "aprobar" ? "Aprobando…" : "Eliminando…";
+      sync.className = "sync guardando";
+      let data, error;
+      try {
+        const q = sb.from("resenas");
+        ({ data, error } = tipo === "aprobar"
+          ? await q.update({ aprobada: true }).eq("id", id).select("id").maybeSingle()
+          : await q.delete().eq("id", id).select("id").maybeSingle());
+      } catch (e) { error = e; }
+      if (!sigueVivo(li)) return;
+      // Sin error pero sin fila = RLS no dejó (no es tuya o perdiste el rol)
+      if (error || !data) {
+        console.error(`Panel: no se pudo ${tipo} la reseña:`, error || "sin filas (RLS)");
+        const t = textoErrorDatos(error || { code: "42501" }, tipo === "aprobar" ? "aprobar esta reseña" : "eliminar esta reseña");
+        botones.forEach((b) => { b.disabled = false; });
+        sync.textContent = `✕ ${t.texto}`;
+        sync.className = "sync error";
+        if (t.sesion) auth.recargarRol();
+        return;
+      }
+      li.remove();
+      avisar(tipo === "aprobar" ? "✓ Reseña aprobada: ya se ve en el catálogo" : "Reseña eliminada");
+      vacio();
+    }
+
+    listaEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-aprobar], [data-eliminar]");
+      if (!b) return;
+      accion(b.closest(".resena-pend"), b.hasAttribute("data-aprobar") ? "aprobar" : "eliminar");
+    });
+
+    async function cargar() {
+      estadoEl.innerHTML = `<p class="card-loc">Cargando reseñas…</p>`;
+      // RLS ya limita al dueño a las de sus alojamientos
+      const q = sb.from("resenas")
+        .select("id, alojamiento_id, nombre_huesped, puntuacion, comentario, created_at")
+        .eq("aprobada", false)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      const [res, props] = await Promise.all([q, sb.from("properties").select("id, name")]);
+      if (!sigueVivo(el)) return;
+      if (res.error) {
+        console.error("Panel: no se pudieron leer las reseñas:", res.error);
+        const falta = ["42703", "PGRST204", "PGRST205"].includes(String(res.error.code));
+        estadoEl.innerHTML = `<div class="aviso no">${falta
+          ? "Falta aplicar la migración de reseñas (supabase/migrations/20261212_resenas.sql)."
+          : esc(textoErrorDatos(res.error, "leer las reseñas").texto)}</div>`;
+        listaEl.innerHTML = "";
+        return;
+      }
+      const nombres = new Map((props.data || []).map((p) => [String(p.id), p.name]));
+      listaEl.innerHTML = res.data.map((r) => itemHtml(r, nombres)).join("");
+      estadoEl.innerHTML = "";
+      vacio();
+    }
+    el.querySelector("[data-recargar-resenas]").addEventListener("click", cargar);
     cargar();
   }
 

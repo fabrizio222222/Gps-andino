@@ -180,3 +180,17 @@ Ejecutá `migrations/20261211_updated_at_propiedades.sql` (SQL Editor → Run; e
   Va en la base y no en el navegador porque en "modo prueba" la base solo acepta cambios de
   `is_available`, y así nadie puede mandar una fecha inventada.
 - Hasta que la corras, el catálogo muestra la fecha de alta (`created_at`) y el panel avisa en la consola.
+
+## 9. Reseñas de huéspedes
+
+Ejecutá `migrations/20261212_resenas.sql` (SQL Editor → Run; es re-ejecutable). Trabaja sobre la
+tabla `resenas` que ya existía (`alojamiento_id` → `properties.id`):
+
+- Agrega `nombre_huesped` y valida 1 a 5 estrellas y comentario de hasta 280 caracteres.
+- **RLS**: cualquiera puede *enviar* una reseña, que siempre queda con `aprobada = false`
+  (lo fuerza un trigger). Nadie del público lee la tabla directamente.
+- El catálogo lee dos vistas: `resenas_publicas` (máximo 10 aprobadas por alojamiento, las más
+  recientes) y `resenas_resumen` (promedio y cantidad).
+- Moderación en `#duenio` → "Reseñas pendientes": el **admin** aprueba o elimina; el **dueño**
+  solo aprueba las de sus alojamientos (no puede borrar ni editar, para que no desaparezcan las negativas).
+- Hasta que la corras, la ficha muestra "No pudimos cargar las reseñas" y el envío falla.
