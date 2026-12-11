@@ -311,9 +311,7 @@ button { font: inherit; cursor: pointer; }
   font: inherit; font-size: 1rem; padding: 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--campo); color: var(--tinta);
 }
 .form .check { display: flex; align-items: center; gap: 8px; color: var(--tinta); font-weight: 400; font-size: .9rem; }
-.resumen { background: var(--elevado); border-radius: 10px; padding: 10px 12px; font-size: .9rem; line-height: 1.5; }
 .err { color: var(--rojo); font-size: .85rem; min-height: 1em; margin: 0; }
-.msg-preview { white-space: pre-wrap; background: rgba(111,203,151,.12); border: 1px solid rgba(111,203,151,.3); border-radius: 12px; padding: 12px; font-size: .9rem; line-height: 1.45; }
 
 /* Toast */
 .toast {
@@ -437,7 +435,6 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
 .consulta-top select { font: inherit; font-size: .85rem; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 8px; background: var(--campo); color: var(--tinta); }
 .consulta-datos { margin: 6px 0 0; font-size: .85rem; }
 .consulta-com { margin: 6px 0 0; font-size: .85rem; white-space: pre-wrap; background: var(--elevado); border-radius: 8px; padding: 6px 8px; }
-.aviso-mini { font-size: .8rem; color: var(--aviso-txt); margin: 6px 0 0; }
 
 /* ───────── Relieve 3D táctil (solo en botones, carteles destacados y controles clave) ─────────
    Receta: borde superior claro (inset) + "canto" inferior sólido de 2–4 px + sombra difusa.
@@ -774,3 +771,27 @@ a.btn.btn-wa { display: flex; align-items: center; justify-content: center; gap:
 @media (prefers-reduced-motion: reduce) {
   .estrella > span[aria-hidden], .resena-nueva summary::after { transition: none; }
 }
+
+/* ---------- WhatsApp condicionado a aceptar los requisitos ---------- */
+.requisitos-ok {
+  width: 100%; display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px;
+  background: var(--elevado); border: 1px solid var(--borde);
+}
+.check-req { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: .86rem; line-height: 1.4; color: var(--tinta); }
+.check-req input {
+  flex: none; width: 20px; height: 20px; margin: 1px 0 0; cursor: pointer; accent-color: var(--acento);
+}
+.check-req input:focus-visible { outline: 3px solid var(--acento-2); outline-offset: 2px; }
+.ver-req { justify-self: start; margin-left: 30px; font-size: .78rem; }
+.requisitos-ok.marcar { animation: marcar-req .6s ease; }
+@keyframes marcar-req {
+  0%, 100% { transform: none; border-color: var(--borde); }
+  20%, 60% { transform: translateX(-4px); border-color: var(--acento); }
+  40%, 80% { transform: translateX(4px); border-color: var(--acento); }
+}
+a.btn.btn-wa[aria-disabled="true"],
+a.btn.btn-wa[aria-disabled="true"]:hover {
+  opacity: .45; cursor: not-allowed; filter: saturate(.4);
+  box-shadow: none; transform: none; background-color: var(--acento);
+}
+@media (prefers-reduced-motion: reduce) { .requisitos-ok.marcar { animation: none; } }

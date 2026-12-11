@@ -538,6 +538,7 @@
   const sheet = $("#sheet");
   const backdrop = $("#sheet-backdrop");
   let detalleId = null;
+  let requisitosAceptados = false; // casilla "leí y cumplo los requisitos" de la ficha abierta
 
   // Enlace compartible de cada ficha: #alojamiento=<id>. También se acepta el formato
   // anterior #p/<id> (se normaliza sin agregar una entrada al historial).
@@ -556,7 +557,10 @@
     const p = getProp(id);
     const yaAbierto = detalleId === id;
     detalleId = id;
-    if (!yaAbierto) delete fotoActual[id]; // al abrir, el carrusel arranca en la primera foto
+    if (!yaAbierto) {
+      delete fotoActual[id]; // al abrir, el carrusel arranca en la primera foto
+      requisitosAceptados = false; // otra ficha: la casilla de requisitos vuelve a desmarcada
+    }
     resaltarPin(id);
     renderDetalle();
     sheet.hidden = false;
@@ -570,6 +574,7 @@
   }
   function cerrarDetalle() {
     detalleId = null;
+    requisitosAceptados = false;
     sheet.hidden = true;
     backdrop.hidden = true;
     document.body.style.overflow = "";
@@ -661,12 +666,6 @@
     window.gpsAuth.listo.then((est) => { actualizarLinkDuenio(est); rutear(); });
   }
 
-  function hoyISO(offset = 0) {
-    const d = new Date();
-    d.setDate(d.getDate() + offset);
-    return d.toISOString().slice(0, 10);
-  }
-
   function renderDetalle() {
     const p = getProp(detalleId);
     const esDia = p.modalidad === "dia";
@@ -691,7 +690,15 @@
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
         <div class="ficha-acciones">
           ${p.waUrl
-            ? `<a class="btn full btn-wa" href="${esc(p.waUrl)}" target="_blank" rel="noopener noreferrer">
+            ? `<div class="requisitos-ok">
+                <label class="check-req">
+                  <input type="checkbox" data-acepto-req ${requisitosAceptados ? "checked" : ""}>
+                  <span>Confirmo que leí y cumplo con los requisitos y condiciones del alojamiento.</span>
+                </label>
+                <button type="button" class="link ver-req" data-ver-req>Ver requisitos</button>
+              </div>
+              <a class="btn full btn-wa" data-wa role="link" target="_blank" rel="noopener noreferrer"
+                 ${requisitosAceptados ? `href="${esc(p.waUrl)}"` : `aria-disabled="true"`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>
                 Consultar disponibilidad por WhatsApp</a>`
             : ""}
@@ -705,7 +712,7 @@
         <h4>Servicios</h4>
         <ul class="grid-serv">${p.servicios.map((s) => `<li>${s}</li>`).join("")}</ul>
 
-        <h4>Requisitos</h4>
+        <h4 id="tit-requisitos">Requisitos</h4>
         <ul class="reqs">${p.requisitos.map((r) => `<li>${r}</li>`).join("")}</ul>
 
         <section class="resenas" aria-labelledby="tit-resenas">
@@ -719,12 +726,11 @@
               </details>`}
         </section>
 
-        <h4>Consulta</h4>
-        <div id="consulta">${p.disponible ? formHtml(p) : ocupadoHtml(p)}</div>
       </div>`;
 
     sheet.querySelector("[data-cerrar]").addEventListener("click", cerrarDetalle);
     sheet.querySelector("[data-copiar-enlace]").addEventListener("click", (e) => copiarEnlace(e.currentTarget, p));
+    prepararWhatsApp(p);
     sheet.querySelector("[data-ir-resenas]")?.addEventListener("click", () => {
       const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       sheet.querySelector(".resenas").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
@@ -733,8 +739,39 @@
     if (formResena) prepararFormResena(formResena, p);
     pintarResenas(p);
     prepararCarrusel(sheet.querySelector(".carrusel"), p);
-    const form = sheet.querySelector("#consulta form");
-    if (form) prepararForm(form, p);
+  }
+
+  // ---------- WhatsApp condicionado a los requisitos ----------
+  // Sin la casilla marcada el enlace no tiene href: no abre wa.me ni con clic medio,
+  // Ctrl+clic o "abrir en pestaña nueva". Se reinicia al cerrar la ficha o abrir otra.
+  function prepararWhatsApp(p) {
+    const check = sheet.querySelector("[data-acepto-req]");
+    const wa = sheet.querySelector("[data-wa]");
+    if (!check || !wa) return;
+    const aplicar = () => {
+      requisitosAceptados = check.checked;
+      if (check.checked) {
+        wa.href = p.waUrl;
+        wa.removeAttribute("aria-disabled");
+      } else {
+        wa.removeAttribute("href");
+        wa.setAttribute("aria-disabled", "true");
+      }
+    };
+    check.addEventListener("change", aplicar);
+    wa.addEventListener("click", (e) => {
+      if (check.checked) return;
+      e.preventDefault();
+      check.focus();
+      const fila = check.closest(".requisitos-ok");
+      fila.classList.remove("marcar");
+      void fila.offsetWidth; // reinicia la animación
+      fila.classList.add("marcar");
+    });
+    sheet.querySelector("[data-ver-req]").addEventListener("click", () => {
+      const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sheet.querySelector("#tit-requisitos").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
+    });
   }
 
   // ---------- Carrusel de fotos del detalle ----------
@@ -1001,167 +1038,6 @@
       btn.classList.remove("copiado");
     }, 2200);
   }
-
-  function ocupadoHtml(p) {
-    return `<div class="aviso no">Este alojamiento figura como <strong>ocupado</strong>${p.libreDesde ? ` hasta el ${p.libreDesde}` : ""}. Las consultas están pausadas${p.waUrl ? "; para otras fechas podés escribirle al dueño por WhatsApp" : ""}.</div>
-      <button class="btn full" disabled style="margin-top:10px">Consultar disponibilidad</button>`;
-  }
-
-  function formHtml(p) {
-    const esDia = p.modalidad === "dia";
-    const fechas = esDia
-      ? `<div class="fila">
-          <label>Ingreso<input type="date" name="desde" required min="${hoyISO()}" value="${hoyISO(7)}"></label>
-          <label>Egreso<input type="date" name="hasta" required min="${hoyISO(1)}" value="${hoyISO(7 + p.minNoches)}"></label>
-        </div>`
-      : `<div class="fila">
-          <label>Desde<input type="date" name="desde" required min="${hoyISO()}" value="${hoyISO(14)}"></label>
-          <label>Duración<select name="meses">${[p.minMeses, 3, 6, 12, 24]
-            .filter((v, i, a) => v >= p.minMeses && a.indexOf(v) === i)
-            .map((m) => `<option value="${m}">${m} ${m === 1 ? "mes" : "meses"}</option>`).join("")}</select></label>
-        </div>
-        <label>Garantía<select name="garantia">
-          <option>Recibo de sueldo</option><option>Garantía propietaria</option><option>Seguro de caución</option><option>Sin garantía (consultar)</option>
-        </select></label>`;
-    return `<form class="form" novalidate>
-      ${fechas}
-      <div class="fila">
-        <label>Personas<input type="number" name="personas" min="1" max="20" value="2" required></label>
-        <label>Tu nombre<input type="text" name="nombre" placeholder="Ej: Laura" required></label>
-      </div>
-      <label>Tu WhatsApp o email (opcional, para que el dueño te responda)<input type="text" name="contacto" maxlength="120" autocomplete="tel" placeholder="Ej: 294 412-3456"></label>
-      <label class="check"><input type="checkbox" name="mascota"> Viajo con mascota</label>
-      <label>Comentario (opcional)<textarea name="comentario" rows="2" placeholder="Horario de llegada, preguntas…"></textarea></label>
-      <div class="resumen" id="resumen"></div>
-      <p class="err" id="err"></p>
-      <button class="btn full" type="submit">Enviar consulta</button>
-    </form>`;
-  }
-
-  function leerForm(form, p) {
-    const d = Object.fromEntries(new FormData(form));
-    d.mascota = form.mascota.checked;
-    const errores = [];
-    const personas = Number(d.personas);
-    if (!personas || personas < 1) errores.push("Indicá cuántas personas.");
-    if (personas > 20) errores.push("Para grupos de más de 20 personas, escribinos en el comentario.");
-    if (d.mascota && !p.mascotas) errores.push("Este alojamiento no acepta mascotas.");
-    if (!d.desde) errores.push("Elegí la fecha de ingreso.");
-    let calc = null;
-    if (p.modalidad === "dia") {
-      const noches = Math.round((new Date(d.hasta) - new Date(d.desde)) / 86400000);
-      if (!d.hasta || !(noches > 0)) errores.push("La fecha de egreso debe ser posterior al ingreso.");
-      else if (noches < p.minNoches) errores.push(`La estadía mínima es de ${p.minNoches} noches.`);
-      if (noches > 0) {
-        const total = noches * p.precio;
-        calc = { noches, total, senia: (total * p.senia) / 100 };
-      }
-    } else {
-      calc = { meses: Number(d.meses), deposito: (p.precio * p.senia) / 100 };
-    }
-    return { d, errores, calc };
-  }
-
-  function prepararForm(form, p) {
-    const actualizar = () => {
-      const { errores, calc } = leerForm(form, p);
-      const r = form.querySelector("#resumen");
-      if (p.modalidad === "dia") {
-        r.innerHTML = calc
-          ? `${calc.noches} noches × ${fmt(p.precio)} = <strong>${fmt(calc.total)}</strong><br>Seña ${p.senia}% para reservar: <strong>${fmt(calc.senia)}</strong>`
-          : "Elegí las fechas para ver el total estimado.";
-      } else {
-        r.innerHTML = `Alquiler: <strong>${fmt(p.precio)}/mes</strong> · ${calc.meses} meses<br>Depósito ${p.senia}% para reservar: <strong>${fmt(calc.deposito)}</strong>`;
-      }
-      form.querySelector("#err").textContent = errores.filter((e) => !e.includes("nombre"))[0] || "";
-    };
-    form.addEventListener("input", actualizar);
-    actualizar();
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const { d, errores, calc } = leerForm(form, p);
-      if (!d.nombre.trim()) errores.unshift("Escribí tu nombre.");
-      if (errores.length) { form.querySelector("#err").textContent = errores[0]; return; }
-      const btn = form.querySelector('button[type="submit"]');
-      btn.disabled = true;
-      btn.textContent = "Enviando…";
-      const guardada = await guardarConsulta(p, d, calc);
-      mostrarMensaje(p, d, calc, guardada);
-    });
-  }
-
-  // Registra la consulta en public.inquiries para el panel del dueño.
-  // El turista no puede leerla de vuelta (RLS), por eso no se pide .select().
-  // Si falla, la consulta sigue disponible para copiar y enviar a mano.
-  async function guardarConsulta(p, d, calc) {
-    if (!sb) return false;
-    const dia = p.modalidad === "dia";
-    const fila = {
-      property_id: p.r.id,
-      guest_name: d.nombre.trim().slice(0, 80),
-      guest_contact: (d.contacto || "").trim().slice(0, 120) || null,
-      start_date: d.desde,
-      end_date: dia ? d.hasta : null,
-      months: dia ? null : calc.meses,
-      guests: Number(d.personas),
-      with_pet: !!d.mascota,
-      guarantee: dia ? null : d.garantia,
-      comment: (d.comentario || "").trim().slice(0, 1000) || null,
-    };
-    try {
-      const { error } = await sb.from("inquiries").insert(fila);
-      if (error) { console.error("No se pudo registrar la consulta:", error); return false; }
-      return true;
-    } catch (e) {
-      console.error("No se pudo registrar la consulta (red):", e);
-      return false;
-    }
-  }
-
-  function fechaAR(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
-
-  function mostrarMensaje(p, d, calc, guardada) {
-    const r = p.r; // texto original (sin escapar): el mensaje se muestra con textContent
-    const lineas = [
-      `Hola ${(r.owner_name || "").split(" ")[0]}, te escribo desde GPSAndino 👋`,
-      `Consulta por: ${r.name} (${r.locality})`,
-      "",
-      p.modalidad === "dia"
-        ? `📅 Ingreso: ${fechaAR(d.desde)} (${r.checkin_time}) · Egreso: ${fechaAR(d.hasta)} (${r.checkout_time})\n🌙 ${calc.noches} noches`
-        : `📅 Desde: ${fechaAR(d.desde)} · ${calc.meses} meses\n📄 Garantía: ${d.garantia}`,
-      `👥 Personas: ${d.personas}`,
-      ...((d.contacto || "").trim() ? [`📱 Contacto: ${d.contacto.trim()}`] : []),
-      `🐾 Mascota: ${d.mascota ? "Sí" : "No"}`,
-      p.modalidad === "dia"
-        ? `💰 Total estimado: ${fmt(calc.total)} · Seña ${p.senia}%: ${fmt(calc.senia)}`
-        : `💰 ${fmt(p.precio)}/mes · Depósito ${p.senia}%: ${fmt(calc.deposito)}`,
-      d.comentario.trim() ? `💬 ${d.comentario.trim()}` : "",
-      "",
-      `— ${d.nombre.trim()}`,
-    ].filter((l, i, a) => !(l === "" && a[i - 1] === ""));
-    const texto = lineas.join("\n");
-
-    $("#consulta").innerHTML = `
-      <p style="margin:0 0 8px">${guardada
-        ? "✅ Consulta enviada: el dueño la ve en su panel. También podés copiar el mensaje:"
-        : "✅ Consulta lista. Así le llegaría al dueño:"}</p>
-      ${guardada ? "" : `<p class="aviso-mini">No se pudo registrar en el sistema: copiá el mensaje y envialo vos.</p>`}
-      <div class="msg-preview" id="msg-preview"></div>
-      <div class="fila" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-        <button class="btn sec" id="volver">${guardada ? "Nueva consulta" : "Editar"}</button>
-        <button class="btn" id="copiar">Copiar mensaje</button>
-      </div>`;
-    $("#msg-preview").textContent = texto;
-    $("#copiar").addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }
-      catch { toast("No se pudo copiar"); }
-    });
-    $("#volver").addEventListener("click", renderDetalle);
-  }
-
-  
- 
 
   let toastTimer;
   function toast(msg) {
