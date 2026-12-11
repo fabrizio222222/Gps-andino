@@ -231,9 +231,9 @@
   const leyenda = L.control({ position: "bottomleft" });
   leyenda.onAdd = () => {
     const d = L.DomUtil.create("div", "map-legend");
-    d.innerHTML = `<div><span class="dot" style="background:#1f4d3a"></span>Por día</div>
-      <div><span class="dot" style="background:#3c5a8a"></span>Mensual</div>
-      <div><span class="dot" style="background:#9a9a9a"></span>Ocupado</div>`;
+    d.innerHTML = `<div><span class="dot" style="background:var(--pin-dia)"></span>Por día</div>
+      <div><span class="dot" style="background:var(--pin-mes)"></span>Mensual</div>
+      <div><span class="dot" style="background:var(--pin-ocupado)"></span>Ocupado</div>`;
     return d;
   };
   leyenda.addTo(map);
