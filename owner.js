@@ -1132,7 +1132,7 @@
       return `<li class="consulta resena-pend" data-id="${esc(r.id)}">
         <div class="consulta-top">
           <div>
-            <strong>${esc(r.nombre_huesped || "Sin nombre")}</strong>
+            <strong>${esc(r.autor_nombre || "Sin nombre")}</strong>
             <span class="card-loc">· ${esc(nombres.get(String(r.alojamiento_id)) || "Alojamiento")}</span><br>
             <span class="card-loc">Enviada el ${cuando(r.created_at)}</span>
           </div>
@@ -1187,7 +1187,7 @@
       estadoEl.innerHTML = `<p class="card-loc">Cargando reseñas…</p>`;
       // RLS ya limita al dueño a las de sus alojamientos
       const q = sb.from("resenas")
-        .select("id, alojamiento_id, nombre_huesped, puntuacion, comentario, created_at")
+        .select("id, alojamiento_id, autor_nombre, puntuacion, comentario, aprobada, created_at")
         .eq("aprobada", false)
         .order("created_at", { ascending: false })
         .limit(100);

@@ -174,21 +174,39 @@
     return lista;
   }
 
-  // Promedio y cantidad de reseñas APROBADAS (vista resenas_resumen, migración 20261212).
-  // Si la vista no responde, quedan los valores de properties (estrellas_promedio / total_reseñas).
+  // Tabla public.resenas: id, alojamiento_id (→ properties.id), autor_nombre, puntuacion (1-5),
+  // comentario (≤ 280), aprobada, created_at. RLS para el público: insertar con aprobada = false
+  // y leer solo las aprobada = true (igual se filtra acá, por las dudas).
+  const COLS_RESENA = "id, alojamiento_id, autor_nombre, puntuacion, comentario, aprobada, created_at";
+
+  // Promedio y cantidad de reseñas APROBADAS de cada alojamiento (solo dos columnas por fila).
+  // Si no se pueden leer, quedan los valores de properties (estrellas_promedio / total_reseñas).
   async function cargarResumenResenas(lista) {
     if (!sb || !lista.length) return false;
     let data, error;
     try {
-      ({ data, error } = await sb.from("resenas_resumen").select("alojamiento_id, total, promedio"));
+      ({ data, error } = await sb
+        .from("resenas")
+        .select("alojamiento_id, puntuacion")
+        .eq("aprobada", true)
+        .in("alojamiento_id", lista.map((p) => p.r.id)));
     } catch (e) { error = e; }
-    if (error) { console.warn("Reseñas: no se pudo leer el resumen (¿falta la migración 20261212_resenas.sql?)", error); return false; }
-    const porId = new Map((data || []).map((f) => [String(f.alojamiento_id), f]));
+    if (error) { console.error("Reseñas: no se pudo leer el resumen:", error); return false; }
+    const porId = new Map(); // id → { suma, total }
+    for (const f of data || []) {
+      const v = Number(f.puntuacion);
+      if (!(v >= 1 && v <= 5)) continue;
+      const k = String(f.alojamiento_id);
+      const acc = porId.get(k) || { suma: 0, total: 0 };
+      acc.suma += v;
+      acc.total += 1;
+      porId.set(k, acc);
+    }
     let cambio = false;
     for (const p of lista) {
       const f = porId.get(p.id);
-      const total = f ? Number(f.total) || 0 : 0;
-      const promedio = f ? Number(f.promedio) || 0 : 0;
+      const total = f ? f.total : 0;
+      const promedio = f ? Math.round((f.suma / f.total) * 10) / 10 : 0;
       if (p.total_resenas !== total || p.estrellas_promedio !== promedio) cambio = true;
       p.total_resenas = total;
       p.estrellas_promedio = promedio;
@@ -196,7 +214,7 @@
     return cambio;
   }
 
-  const MAX_RESENAS = 10; // la vista ya corta en 10; acá también, por las dudas
+  const MAX_RESENAS = 10; // nunca más de 10 por alojamiento en la vista pública
   const resenasCache = new Map(); // id → { estado: "cargando" | "ok" | "error", lista }
 
   async function cargarResenas(id) {
@@ -207,18 +225,19 @@
     let data, error;
     try {
       ({ data, error } = await sb
-        .from("resenas_publicas")
-        .select("id, nombre_huesped, puntuacion, comentario, created_at")
+        .from("resenas")
+        .select(COLS_RESENA)
         .eq("alojamiento_id", id)
+        .eq("aprobada", true)
         .order("created_at", { ascending: false })
         .limit(MAX_RESENAS));
     } catch (e) { error = e; }
     if (error) {
-      console.warn("Reseñas: no se pudieron leer las reseñas:", error);
+      console.error("Reseñas: no se pudieron leer las reseñas:", error);
       entrada.estado = "error";
     } else {
       entrada.estado = "ok";
-      entrada.lista = (data || []).slice(0, MAX_RESENAS);
+      entrada.lista = (data || []).filter((r) => r.aprobada === true).slice(0, MAX_RESENAS);
     }
     return entrada;
   }
@@ -860,7 +879,7 @@
   }
 
   // ---------- Reseñas de huéspedes ----------
-  // Lectura: vista resenas_publicas (solo aprobadas, máx. 10 por alojamiento).
+  // Lectura: tabla resenas, solo aprobada = true y máx. 10 por alojamiento.
   // Envío: insert en resenas; la base lo deja siempre con aprobada = false.
   const MAX_COMENTARIO = 280;
   const resenaEnviada = new Set(); // ids con reseña enviada en esta visita
@@ -872,7 +891,7 @@
     const fecha = fechaResena(r.created_at);
     return `<li class="resena">
       <div class="resena-top">
-        <strong>${esc(r.nombre_huesped || "Huésped")}</strong>
+        <strong>${esc(r.autor_nombre || "Huésped")}</strong>
         <span class="resena-estrellas" role="img" aria-label="${n} de 5 estrellas">${estrellasTexto(n)}</span>
       </div>
       ${fecha ? `<time class="resena-fecha" datetime="${esc(r.created_at)}">${fecha}</time>` : ""}
@@ -979,26 +998,29 @@
     if (!sb) return { ok: false, texto: "No hay conexión con la base de datos. Probá recargar la página." };
     const fila = {
       alojamiento_id: p.r.id,
-      nombre_huesped: nombre.slice(0, 60),
-      puntuacion: Math.max(1, Math.min(5, puntuacion)),
-      comentario: comentario || null,
-      aprobada: false,
+      autor_nombre: nombre.slice(0, 60),
+      puntuacion: Math.max(1, Math.min(5, Math.round(puntuacion))), // int 1-5
+      comentario: comentario.slice(0, MAX_COMENTARIO), // "" si no escribió nada
+      aprobada: false, // explícito: la RLS pública solo acepta reseñas sin aprobar
     };
     try {
-      // Sin .select(): el público no puede leer la tabla (RLS), solo enviar.
-      const { error } = await sb.from("resenas").insert(fila);
-      if (!error) return { ok: true };
-      console.error("No se pudo guardar la reseña:", error);
-      const msg = String(error.message || "");
+      // Sin .select() después del insert: el público (anon) puede insertar con
+      // aprobada = false pero solo LEER aprobadas, así que pedir la fila de vuelta falla.
+      const { error } = await sb.from("resenas").insert([fila]);
+      if (error) throw error;
+      return { ok: true };
+    } catch (error) {
+      console.error(error); // detalle técnico para depurar (código, mensaje, hint)
+      const msg = String(error?.message || "");
+      const sinRed = /failed to fetch|network|load failed/i.test(msg);
       return {
         ok: false,
         texto: msg.startsWith("GPSAndino:")
           ? msg.slice("GPSAndino:".length).trim()
-          : "No pudimos enviar tu reseña. Probá de nuevo en unos minutos.",
+          : sinRed
+            ? "No pudimos enviar tu reseña: revisá tu conexión e intentá de nuevo."
+            : "No pudimos enviar tu reseña. Probá de nuevo en unos minutos.",
       };
-    } catch (e) {
-      console.error("No se pudo guardar la reseña (red):", e);
-      return { ok: false, texto: "No pudimos enviar tu reseña: revisá tu conexión e intentá de nuevo." };
     }
   }
 

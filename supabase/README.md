@@ -183,14 +183,14 @@ Ejecutá `migrations/20261211_updated_at_propiedades.sql` (SQL Editor → Run; e
 
 ## 9. Reseñas de huéspedes
 
-Ejecutá `migrations/20261212_resenas.sql` (SQL Editor → Run; es re-ejecutable). Trabaja sobre la
-tabla `resenas` que ya existía (`alojamiento_id` → `properties.id`):
+Tabla `public.resenas`: `id`, `alojamiento_id` (→ `properties.id`), `autor_nombre`, `puntuacion` (1 a 5),
+`comentario` (hasta 280), `aprobada`, `created_at`. El sitio usa exactamente esos nombres.
 
-- Agrega `nombre_huesped` y valida 1 a 5 estrellas y comentario de hasta 280 caracteres.
-- **RLS**: cualquiera puede *enviar* una reseña, que siempre queda con `aprobada = false`
-  (lo fuerza un trigger). Nadie del público lee la tabla directamente.
-- El catálogo lee dos vistas: `resenas_publicas` (máximo 10 aprobadas por alojamiento, las más
-  recientes) y `resenas_resumen` (promedio y cantidad).
-- Moderación en `#duenio` → "Reseñas pendientes": el **admin** aprueba o elimina; el **dueño**
-  solo aprueba las de sus alojamientos (no puede borrar ni editar, para que no desaparezcan las negativas).
-- Hasta que la corras, la ficha muestra "No pudimos cargar las reseñas" y el envío falla.
+- Ficha: lee `resenas` con `aprobada = true`, las 10 más recientes. Envía con `aprobada = false`
+  y **sin** `.select()` (el público puede insertar pero solo leer aprobadas).
+- Panel `#duenio` → "Reseñas pendientes": el admin aprueba o elimina; el dueño aprueba las suyas.
+
+`migrations/20261212_resenas.sql` (opcional pero recomendada, re-ejecutable) deja esos permisos
+fijados en la base: RLS de público, admin y dueño, un trigger que fuerza `aprobada = false` en lo que
+llega del público, validaciones y la FK a `properties`. **Reemplaza las políticas que tenga hoy `resenas`.**
+Sin ella, aprobar/eliminar desde el panel funciona solo si tus políticas actuales lo permiten.
