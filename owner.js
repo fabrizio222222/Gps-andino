@@ -460,7 +460,9 @@
     else console.warn("GPSAndino: properties.updated_at no existe. Corré supabase/migrations/20261211_updated_at_propiedades.sql para mostrar \"Actualizado hoy\" en el catálogo.");
     const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
     setSync(data.estado_aprobacion === "aprobado"
-      ? `✓ Guardado · ${hora}. Ya se ve así en el catálogo.`
+      ? (data.is_available
+        ? `✓ Guardado · ${hora}. Ya se ve en el mapa y el catálogo.`
+        : `✓ Guardado · ${hora}. Oculto del mapa y del catálogo hasta que lo vuelvas a marcar disponible.`)
       : `✓ Guardado · ${hora}. Se va a ver cuando el alojamiento esté aprobado.`, "ok");
   }
 

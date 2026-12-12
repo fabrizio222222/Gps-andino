@@ -249,7 +249,7 @@
     return `★ ${p.estrellas_promedio.toFixed(1)}${p.total_resenas > 0 ? ` (${textoResenas(p.total_resenas)})` : ""}`;
   }
 
-  const filtros = { localidad: "Todas", modalidad: "Todas", disponible: false, mascotas: false, wifi: false };
+  const filtros = { localidad: "Todas", modalidad: "Todas", mascotas: false, wifi: false };
   let activaId = null;
 
   const $ = (s) => document.querySelector(s);
@@ -374,8 +374,7 @@
   leyenda.onAdd = () => {
     const d = L.DomUtil.create("div", "map-legend");
     d.innerHTML = `<div><span class="dot" style="background:var(--pin-dia)"></span>Por día</div>
-      <div><span class="dot" style="background:var(--pin-mes)"></span>Mensual</div>
-      <div><span class="dot" style="background:var(--pin-ocupado)"></span>Ocupado</div>`;
+      <div><span class="dot" style="background:var(--pin-mes)"></span>Mensual</div>`;
     return d;
   };
   leyenda.addTo(map);
@@ -433,16 +432,21 @@
   );
 
   $("#reset").addEventListener("click", () => {
-    Object.assign(filtros, { localidad: "Todas", modalidad: "Todas", disponible: false, mascotas: false, wifi: false });
+    Object.assign(filtros, { localidad: "Todas", modalidad: "Todas", mascotas: false, wifi: false });
     document.querySelectorAll("[data-valor]").forEach((c) => c.setAttribute("aria-checked", c.dataset.valor === "Todas"));
     document.querySelectorAll(".chip.toggle").forEach((c) => c.setAttribute("aria-pressed", "false"));
     render({ encuadrar: true });
   });
 
+  // Regla fija: el mapa y el listado públicos muestran SOLO alojamientos aprobados (ya
+  // filtrado en la consulta) y disponibles. Los ocupados quedan cargados en memoria solo
+  // para que un enlace directo abra su ficha con el contacto bloqueado; nunca se dibujan.
+  const esPublicable = (p) => p.disponible === true;
+
   function pasaFiltros(p) {
+    if (!esPublicable(p)) return false;
     if (filtros.localidad !== "Todas" && p.localidad !== filtros.localidad) return false;
     if (filtros.modalidad !== "Todas" && p.modalidad !== filtros.modalidad) return false;
-    if (filtros.disponible && !p.disponible) return false;
     if (filtros.mascotas && !p.mascotas) return false;
     if (filtros.wifi && !p.wifi) return false;
     return true;
@@ -655,6 +659,7 @@
       if (p.disponible !== !!fila.is_available || p.actualizado !== actualizado) {
         p.disponible = !!fila.is_available;
         p.r.is_available = p.disponible;
+        if (!p.disponible && detalleId === p.id) requisitosAceptados = false;
         p.actualizado = actualizado;
         cambio = true;
       }
@@ -708,7 +713,16 @@
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
         <div class="ficha-acciones">
-          ${p.waUrl
+          ${!p.disponible
+            ? `<div class="requisitos-ok bloqueado">
+                <label class="check-req">
+                  <input type="checkbox" disabled aria-disabled="true">
+                  <span>Confirmo que leí y cumplo con los requisitos y condiciones del alojamiento.</span>
+                </label>
+              </div>
+              <span class="btn full btn-wa no-disponible" role="link" aria-disabled="true">
+                Alojamiento no disponible actualmente</span>`
+            : p.waUrl
             ? `<div class="requisitos-ok">
                 <label class="check-req">
                   <input type="checkbox" data-acepto-req ${requisitosAceptados ? "checked" : ""}>
@@ -767,9 +781,20 @@
     const check = sheet.querySelector("[data-acepto-req]");
     const wa = sheet.querySelector("[data-wa]");
     if (!check || !wa) return;
+    // Doble candado: aunque el HTML de una ficha ocupada no trae estos controles,
+    // se vuelve a mirar el estado real antes de habilitar o abrir wa.me.
+    const habilitado = () => p.disponible === true && check.checked;
+    if (!p.disponible) {
+      check.checked = false;
+      check.disabled = true;
+      wa.removeAttribute("href");
+      wa.setAttribute("aria-disabled", "true");
+      requisitosAceptados = false;
+    }
     const aplicar = () => {
-      requisitosAceptados = check.checked;
-      if (check.checked) {
+      if (!p.disponible) check.checked = false;
+      requisitosAceptados = habilitado();
+      if (habilitado()) {
         wa.href = p.waUrl;
         wa.removeAttribute("aria-disabled");
       } else {
@@ -779,8 +804,9 @@
     };
     check.addEventListener("change", aplicar);
     wa.addEventListener("click", (e) => {
-      if (check.checked) return;
+      if (habilitado()) return;
       e.preventDefault();
+      if (!p.disponible) return;
       check.focus();
       const fila = check.closest(".requisitos-ok");
       fila.classList.remove("marcar");
@@ -1090,7 +1116,8 @@
   
 
   render({ encuadrar: false });
-  if (propiedades.length) map.fitBounds(L.latLngBounds(propiedades.map((p) => [p.lat, p.lng])).pad(0.2));
+  const publicables = propiedades.filter(esPublicable);
+  if (publicables.length) map.fitBounds(L.latLngBounds(publicables.map((p) => [p.lat, p.lng])).pad(0.2));
   // Enlace compartido a un alojamiento que ya no está publicado (pausado, borrado o mal copiado)
   const idEnlace = idDesdeHash();
   if (idEnlace && !getProp(idEnlace)) {

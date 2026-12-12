@@ -795,3 +795,14 @@ a.btn.btn-wa[aria-disabled="true"]:hover {
   box-shadow: none; transform: none; background-color: var(--acento);
 }
 @media (prefers-reduced-motion: reduce) { .requisitos-ok.marcar { animation: none; } }
+
+/* Ficha de un alojamiento ocupado (enlace directo): contacto bloqueado */
+.requisitos-ok.bloqueado { opacity: .5; }
+.requisitos-ok.bloqueado .check-req,
+.requisitos-ok.bloqueado .check-req input { cursor: not-allowed; }
+.btn.btn-wa.no-disponible,
+.btn.btn-wa.no-disponible:hover {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  opacity: .45; cursor: not-allowed; pointer-events: auto; user-select: none;
+  filter: saturate(.4); box-shadow: none; transform: none; background-color: var(--acento);
+}
