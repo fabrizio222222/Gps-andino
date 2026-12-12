@@ -261,7 +261,30 @@
 
   // ---------- Mapa ----------
   const MAX_ZOOM = 19;
-  const map = L.map("map", { zoomControl: false, attributionControl: true, maxZoom: MAX_ZOOM }).setView([-42.06, -71.48], 10);
+  // El mapa queda encerrado en la Comarca Andina (El Bolsón, Lago Puelo, El Hoyo, Epuyén):
+  // no se puede arrastrar fuera de estos límites ni alejar hasta ver el mapa mundial.
+  const COMARCA_LIMITES = L.latLngBounds([-42.32, -71.75], [-41.80, -71.25]);
+  const COMARCA_CENTRO = [-42.06, -71.52];
+  const COMARCA_MIN_ZOOM = 10;
+  // Zoom 11 encuadra el corredor completo en escritorio; en pantallas chicas hace falta 10
+  // para que entren El Bolsón y Epuyén a la vez.
+  const zoomComarca = () => {
+    const el = document.getElementById("map");
+    return Math.min(el.clientWidth, el.clientHeight) >= 560 ? 11 : COMARCA_MIN_ZOOM;
+  };
+  const map = L.map("map", {
+    zoomControl: false,
+    attributionControl: true,
+    maxZoom: MAX_ZOOM,
+    minZoom: COMARCA_MIN_ZOOM,
+    maxBounds: COMARCA_LIMITES,
+    maxBoundsViscosity: 1.0,
+    bounceAtZoomLimits: false,
+  }).setView(COMARCA_CENTRO, zoomComarca());
+  function verComarca(animar = true) {
+    if (animar) map.flyTo(COMARCA_CENTRO, zoomComarca(), { duration: 0.6 });
+    else map.setView(COMARCA_CENTRO, zoomComarca());
+  }
   L.control.zoom({ position: "topright" }).addTo(map);
   // El contenedor es cuadrado y cambia de lado con la pantalla (CSS): cada vez que
   // cambia de tamaño, Leaflet recalcula para no dejar franjas grises sin teselas.
@@ -521,7 +544,9 @@
       map.flyTo([c.lat, c.lng], 12, { duration: 0.6 });
       return;
     }
-    const pts = visibles.length ? visibles.map((p) => [p.lat, p.lng]) : Object.values(localidades).map((c) => [c.lat, c.lng]);
+    // Sin resultados: volver al encuadre general de la Comarca
+    if (!visibles.length) { verComarca(); return; }
+    const pts = visibles.map((p) => [p.lat, p.lng]);
     if (pts.length === 1) map.flyTo(pts[0], 13, { duration: 0.6 });
     else map.flyToBounds(L.latLngBounds(pts).pad(0.25), { duration: 0.6, maxZoom: 13 });
   }
@@ -1098,7 +1123,7 @@
 
   // ---------- Inicio ----------
   $("#count").textContent = "Cargando alojamientos…";
-  map.fitBounds(L.latLngBounds(Object.values(localidades).map((c) => [c.lat, c.lng])).pad(0.2));
+  verComarca(false);
   syncZoomClase();
   try {
     propiedades = await cargarPropiedades();
@@ -1116,8 +1141,8 @@
   
 
   render({ encuadrar: false });
-  const publicables = propiedades.filter(esPublicable);
-  if (publicables.length) map.fitBounds(L.latLngBounds(publicables.map((p) => [p.lat, p.lng])).pad(0.2));
+  // Vista inicial: siempre el encuadre de la Comarca Andina
+  verComarca(false);
   // Enlace compartido a un alojamiento que ya no está publicado (pausado, borrado o mal copiado)
   const idEnlace = idDesdeHash();
   if (idEnlace && !getProp(idEnlace)) {
