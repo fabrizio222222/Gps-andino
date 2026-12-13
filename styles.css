@@ -824,29 +824,11 @@ a.btn.btn-wa[aria-disabled="true"]:hover {
 }
 .topbar-ig:hover { background: #FFF6DC; }
 .topbar-ig:active { transform: translateY(2px); box-shadow: 0 0 0 rgba(0,0,0,.28); }
-.topbar-ig:focus-visible, .ig-card-btn:focus-visible { outline: 2px solid var(--acento-2); outline-offset: 2px; }
+.topbar-ig:focus-visible { outline: 2px solid var(--acento-2); outline-offset: 2px; }
 @media (max-width: 360px) {
   .topbar-ig { padding: 5px 9px 5px 7px; font-size: .76rem; }
 }
 
-/* Tarjeta destacada al final de la lista de alojamientos */
-.ig-card {
-  margin-top: 18px; padding: 16px; border-radius: var(--radio);
-  background: linear-gradient(160deg, #0E3122 0%, var(--superficie) 100%);
-  border: 2px solid var(--acento); box-shadow: var(--sombra);
-}
-.ig-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.ig-card-logo {
-  width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center;
-  background: #F2E8C9; color: #0E3122;
-}
-.ig-card-head strong { display: block; font-size: 1.1rem; color: #F2E8C9; letter-spacing: .2px; }
-.ig-card-head span { font-size: .78rem; color: var(--gris); }
-.ig-card p { margin: 0 0 12px; font-size: .9rem; line-height: 1.45; color: var(--tinta); }
-.ig-card-btn {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; padding: 10px 14px; font-weight: 700; text-decoration: none;
-}
 @media (prefers-reduced-motion: reduce) {
   .topbar-ig { transition: none; }
   .topbar-ig:active { transform: none; }
