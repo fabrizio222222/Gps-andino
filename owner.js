@@ -56,7 +56,7 @@
   function avisoSinPermiso(est) {
     if (est.errorPerfil) return `<div class="aviso no">${esc(est.errorPerfil.texto)}</div>`;
     return `<div class="aviso no">Ingresaste como <strong>${esc(est.email)}</strong>, pero esta cuenta no tiene permiso de dueño.
-      Si sos dueño de un alojamiento, pedile al administrador de GPSAndino que te habilite.</div>`;
+      Si sos dueño de un alojamiento, pedile al administrador de GPSANDINA que te habilite.</div>`;
   }
 
   function botonSalir() {
@@ -107,7 +107,7 @@
         </label>
         <button class="btn full" type="submit" id="ing-btn">Ingresar</button>
       </form>
-      <p class="card-loc">Solo pueden entrar dueños habilitados por GPSAndino.</p>`);
+      <p class="card-loc">Solo pueden entrar dueños habilitados por GPSANDINA.</p>`);
 
     const form = raiz.querySelector("#ing-form");
     const inputEmail = form.elements.email;
@@ -236,7 +236,7 @@
   const estadoDe = (r) => (ESTADOS_APROB[r?.estado_aprobacion] ? r.estado_aprobacion : "pendiente");
   const esMensual = (r) => /mensual/i.test(r?.modality || "") || r?.price_unit === "mes";
   const AVISO_REVISION = "Los alojamientos nuevos, y los cambios de nombre, dueño, ubicación, WhatsApp, fotos o requisitos, " +
-    "pasan por una revisión de GPSAndino antes de verse en el mapa público.";
+    "pasan por una revisión de GPSANDINA antes de verse en el mapa público.";
 
   // Nombre visible de cada columna (para los errores "falta completar…")
   const ETIQUETAS_COL = {
@@ -270,7 +270,7 @@
     if (code === "23514") return { texto: "Algún dato no tiene un valor válido. Revisalo y probá de nuevo." };
     if (/^22/.test(code)) return { texto: "Algún dato tiene un formato inválido (números, horas o ubicación). Revisalo y probá de nuevo." };
     if (code === "42703" || code === "PGRST204") {
-      return { texto: "Falta una actualización en la base de datos. Avisale al administrador de GPSAndino." };
+      return { texto: "Falta una actualización en la base de datos. Avisale al administrador de GPSANDINA." };
     }
     if (status === 413 || /too large|maximum allowed size|exceeded/.test(low)) {
       return { texto: `Una de las fotos supera el máximo de ${MAX_MB} MB.` };
@@ -511,9 +511,9 @@
         ${nuevo ? "" : badgeEstado(r)}
       </div></div>
       <div class="aviso">${nuevo
-        ? "🕓 Al guardarlo queda <strong>pendiente de aprobación</strong>. GPSAndino lo revisa y, cuando lo aprueba, aparece en el mapa."
+        ? "🕓 Al guardarlo queda <strong>pendiente de aprobación</strong>. GPSANDINA lo revisa y, cuando lo aprueba, aparece en el mapa."
         : aprobado
-          ? "⚠️ Si cambiás el nombre, el dueño, la ubicación, el WhatsApp, las fotos o los requisitos, el alojamiento <strong>sale del mapa hasta que GPSAndino apruebe los cambios</strong>. Precio, servicios, horarios y disponibilidad se actualizan al instante."
+          ? "⚠️ Si cambiás el nombre, el dueño, la ubicación, el WhatsApp, las fotos o los requisitos, el alojamiento <strong>sale del mapa hasta que GPSANDINA apruebe los cambios</strong>. Precio, servicios, horarios y disponibilidad se actualizan al instante."
           : `🕓 ${esc(AVISO_REVISION)}`}</div>
       <form class="form editor" novalidate>
         <label>Nombre del alojamiento *<input name="name" required maxlength="80" value="${esc(r.name)}" placeholder="Ej: Cabaña del Bosque"></label>
@@ -827,9 +827,9 @@
         const estado = estadoDe(fila);
         const antes = nuevo ? null : estadoDe(r);
         const msg = nuevo
-          ? `✓ “${esc(fila.name)}” se guardó y quedó <strong>pendiente de aprobación</strong>. Va a aparecer en el mapa cuando GPSAndino lo apruebe.`
+          ? `✓ “${esc(fila.name)}” se guardó y quedó <strong>pendiente de aprobación</strong>. Va a aparecer en el mapa cuando GPSANDINA lo apruebe.`
           : estado === "pendiente" && antes === "aprobado"
-            ? `✓ Cambios guardados. “${esc(fila.name)}” volvió a <strong>revisión</strong> y no se ve en el mapa hasta que GPSAndino lo apruebe.`
+            ? `✓ Cambios guardados. “${esc(fila.name)}” volvió a <strong>revisión</strong> y no se ve en el mapa hasta que GPSANDINA lo apruebe.`
             : estado === "aprobado"
               ? `✓ Cambios guardados. “${esc(fila.name)}” sigue publicado en el mapa.`
               : `✓ Cambios guardados. Estado: <strong>${esc(ESTADOS_APROB[estado].largo)}</strong>.`;
@@ -1117,7 +1117,7 @@
       <div class="consultas-head">
         <p class="card-loc">${esAdmin
           ? "Se publican al aprobarlas. Eliminá las que sean spam o no correspondan."
-          : "Las reseñas de tus alojamientos se publican al aprobarlas. Si alguna es spam, avisá a GPSAndino para que la elimine."}</p>
+          : "Las reseñas de tus alojamientos se publican al aprobarlas. Si alguna es spam, avisá a GPSANDINA para que la elimine."}</p>
         <button class="link" type="button" data-recargar-resenas>Actualizar</button>
       </div>
       <div data-resenas-estado><p class="card-loc">Cargando reseñas…</p></div>

@@ -53,7 +53,7 @@
   function enlaceWhatsApp(r) {
     const tel = telefonoWhatsApp(r.whatsapp);
     if (!tel) return "";
-    const msg = `Hola, vi tu alojamiento ${String(r.name ?? "").trim()} en GPSAndino y quería consultar disponibilidad.`;
+    const msg = `Hola, vi tu alojamiento ${String(r.name ?? "").trim()} en GPSANDINA y quería consultar disponibilidad.`;
     return `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
   }
 
@@ -507,9 +507,9 @@
   }
 
   function selloHtml() {
-    return `<span class="sello-verificado" title="Alojamiento revisado y aprobado por el equipo de GPSAndino">
+    return `<span class="sello-verificado" title="Alojamiento revisado y aprobado por el equipo de GPSANDINA">
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 .9l1.8 1.3 2.2-.1.7 2.1 1.8 1.3-.7 2.1.7 2.1-1.8 1.3-.7 2.1-2.2-.1L8 15.1l-1.8-1.3-2.2.1-.7-2.1L1.5 10.5l.7-2.1-.7-2.1 1.8-1.3.7-2.1 2.2.1z" fill="currentColor"/><path d="M5.3 8.2l1.8 1.8 3.6-3.7" fill="none" stroke="var(--superficie)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Verificado por GPSAndino</span>`;
+      Verificado por GPSANDINA</span>`;
   }
 
   function actualizadoHtml(p) {

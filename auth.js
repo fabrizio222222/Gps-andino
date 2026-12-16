@@ -35,7 +35,7 @@
   // ---------- Errores → mensajes claros ----------
   const SIN_PERFIL = {
     tipo: "sin_perfil",
-    texto: "Tu cuenta no tiene un perfil de dueño habilitado. Pedile al administrador de GPSAndino que te habilite.",
+    texto: "Tu cuenta no tiene un perfil de dueño habilitado. Pedile al administrador de GPSANDINA que te habilite.",
   };
   const ERROR_PERFIL = {
     tipo: "perfil",
@@ -51,10 +51,10 @@
       return { tipo: "credenciales", texto: "Correo o contraseña incorrectos." };
     }
     if (code === "email_not_confirmed" || /email not confirmed/.test(msg)) {
-      return { tipo: "sin_confirmar", texto: "Tu correo todavía no está confirmado. Pedile al administrador de GPSAndino que lo confirme." };
+      return { tipo: "sin_confirmar", texto: "Tu correo todavía no está confirmado. Pedile al administrador de GPSANDINA que lo confirme." };
     }
     if (code === "user_banned" || /banned/.test(msg)) {
-      return { tipo: "bloqueado", texto: "Esta cuenta está suspendida. Escribile al administrador de GPSAndino." };
+      return { tipo: "bloqueado", texto: "Esta cuenta está suspendida. Escribile al administrador de GPSANDINA." };
     }
     if (code === "over_request_rate_limit" || err.status === 429 || /rate limit|too many/.test(msg)) {
       return { tipo: "espera", texto: "Hiciste demasiados intentos seguidos. Esperá un minuto y probá de nuevo." };
