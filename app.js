@@ -1141,9 +1141,22 @@
       if (paso) { e.preventDefault(); elegirComo(comoTabs[(i + paso + comoTabs.length) % comoTabs.length], true); }
     });
   });
-  $("#como-ir")?.addEventListener("click", () => {
+  function irAComo() {
     const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     $("#como-funciona").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
+  }
+  $("#como-ir")?.addEventListener("click", irAComo);
+  // "Quiero publicar" (encabezado): abre la pestaña "Para dueños" y baja hasta ella.
+  // Si está abierto el panel de dueños, primero vuelve al catálogo (rutear oculta la vista).
+  $("#quiero-publicar")?.addEventListener("click", () => {
+    const tabDuenos = $("#tab-duenos");
+    if (tabDuenos) elegirComo(tabDuenos);
+    if (document.body.classList.contains("en-panel")) {
+      window.addEventListener("hashchange", () => requestAnimationFrame(irAComo), { once: true });
+      location.hash = "";
+    } else {
+      irAComo();
+    }
   });
 
   // ---------- Inicio ----------
