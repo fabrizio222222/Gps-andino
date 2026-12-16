@@ -807,7 +807,7 @@ a.btn.btn-wa[aria-disabled="true"]:hover {
   filter: saturate(.4); box-shadow: none; transform: none; background-color: var(--acento);
 }
 
-/* ───────── Instagram (@gpsandino) ───────── */
+/* ───────── Instagram (@gpsandina) ───────── */
 .ig-icono { flex: none; display: block; }
 /* Encabezado: píldora crema con borde dorado, al lado de "Panel para dueños".
    Si no entran en un renglón (celular angosto), los botones bajan a una segunda
