@@ -46,9 +46,66 @@
       </div>
       <ul id="cards" class="cards"></ul>
       <p id="empty" class="empty" hidden>No hay alojamientos con esos filtros.</p>
+      <!-- ¿Cómo funciona? (pestañas Viajeros / Dueños; la lógica está al final de app.js) -->
+      <section class="como" id="como-funciona" aria-labelledby="como-titulo">
+        <h2 id="como-titulo">¿Cómo funciona?</h2>
+        <div class="como-tabs" role="tablist" aria-label="¿Cómo funciona?">
+          <button class="como-tab" role="tab" id="tab-viajeros" aria-controls="como-viajeros" aria-selected="true">🧭 Para viajeros</button>
+          <button class="como-tab" role="tab" id="tab-duenos" aria-controls="como-duenos" aria-selected="false" tabindex="-1">🏡 Para dueños</button>
+        </div>
+
+        <ol class="como-pasos" id="como-viajeros" role="tabpanel" aria-labelledby="tab-viajeros">
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">1</span>
+            <div><h3><span aria-hidden="true">🗺️</span> Explorá el mapa</h3>
+            <p>Recorré el mapa interactivo de El Bolsón, Lago Puelo, El Hoyo y Epuyén.</p></div>
+          </li>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">2</span>
+            <div><h3><span aria-hidden="true">🔎</span> Filtrá a tu medida</h3>
+            <p>Filtrá por zona, modalidad y disponibilidad.</p></div>
+          </li>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">3</span>
+            <div><h3><span aria-hidden="true">✅</span> Revisá la ficha</h3>
+            <p>Mirá fotos, requisitos y el sello “Verificado”.</p>
+            <p class="como-nota">El sello valida que el lugar existe, que las fotos son coherentes y que el WhatsApp es del responsable. No es una habilitación municipal.</p></div>
+          </li>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">4</span>
+            <div><h3><span aria-hidden="true">💬</span> Contactá directo</h3>
+            <p>Escribile al dueño por WhatsApp, sin comisiones ni intermediarios.</p></div>
+          </li>
+        </ol>
+
+        <ol class="como-pasos" id="como-duenos" role="tabpanel" aria-labelledby="tab-duenos" hidden>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">1</span>
+            <div><h3><span aria-hidden="true">📍</span> Publicá en el mapa</h3>
+            <p>Subí tu alojamiento con fotos reales y condiciones claras.</p></div>
+          </li>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">2</span>
+            <div><h3><span aria-hidden="true">📲</span> Recibí consultas directas</h3>
+            <p>Te llegan a tu WhatsApp, con filtro previo de requisitos.</p></div>
+          </li>
+          <li class="como-paso">
+            <span class="como-num" aria-hidden="true">3</span>
+            <div><h3><span aria-hidden="true">🤝</span> Cerrá el acuerdo</h3>
+            <p>Acordás directo con el viajero, sin comisiones por reserva.</p></div>
+          </li>
+          <li class="como-paso como-paso-oro">
+            <span class="como-num" aria-hidden="true">4</span>
+            <div><h3><span aria-hidden="true">⭐</span> Destacate con Pin Dorado</h3>
+            <p>Resaltá tu ubicación en el mapa y aprovechá <strong>60 días sin cargo</strong> + <strong>6 meses de Tarifa Fundador</strong> (con ajuste por IPC).</p></div>
+          </li>
+        </ol>
+        <a class="btn como-cta" id="como-cta" href="#duenio" hidden>Ir al panel para dueños</a>
+      </section>
+
       <!-- Pie dentro de la columna de resultados: queda debajo de la última tarjeta -->
       <footer class="pie">
-        <a href="/terminos.html">Términos y Condiciones</a> · <a href="/cookies.html">Política de cookies</a>
+        <button type="button" class="link como-ir" id="como-ir">¿Cómo funciona?</button> · <a href="/terminos.html">Términos y Condiciones</a> · <a href="/cookies.html">Política de cookies</a>
       </footer>
     </section>
   </main>

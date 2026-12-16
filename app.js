@@ -1121,6 +1121,31 @@
     toastTimer = setTimeout(() => t.classList.remove("visible"), 2600);
   }
 
+  // ---------- ¿Cómo funciona? (pestañas Viajeros / Dueños) ----------
+  const comoTabs = [...document.querySelectorAll(".como-tab")];
+  const comoCta = $("#como-cta");
+  function elegirComo(tab, foco) {
+    for (const t of comoTabs) {
+      const activa = t === tab;
+      t.setAttribute("aria-selected", String(activa));
+      t.tabIndex = activa ? 0 : -1;
+      $("#" + t.getAttribute("aria-controls")).hidden = !activa;
+    }
+    if (comoCta) comoCta.hidden = tab.id !== "tab-duenos";
+    if (foco) tab.focus();
+  }
+  comoTabs.forEach((t, i) => {
+    t.addEventListener("click", () => elegirComo(t));
+    t.addEventListener("keydown", (e) => {
+      const paso = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (paso) { e.preventDefault(); elegirComo(comoTabs[(i + paso + comoTabs.length) % comoTabs.length], true); }
+    });
+  });
+  $("#como-ir")?.addEventListener("click", () => {
+    const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("#como-funciona").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
+  });
+
   // ---------- Inicio ----------
   $("#count").textContent = "Cargando alojamientos…";
   verComarca(false);

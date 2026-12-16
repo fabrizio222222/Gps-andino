@@ -833,3 +833,48 @@ a.btn.btn-wa[aria-disabled="true"]:hover {
   .topbar-ig { transition: none; }
   .topbar-ig:active { transform: none; }
 }
+
+/* ───────── ¿Cómo funciona? (Viajeros / Dueños) ───────── */
+.como {
+  margin-top: 22px; padding: 16px 14px; scroll-margin-top: 10px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio);
+}
+.como h2 { margin: 0 0 12px; font-size: 1.1rem; color: var(--tinta); }
+.como-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px;
+  background: var(--campo); border: 1px solid var(--borde); border-radius: 99px;
+}
+.como-tab {
+  border: 0; border-radius: 99px; padding: 7px 10px; font-size: .85rem; font-weight: 600;
+  background: transparent; color: var(--gris); transition: background .15s, color .15s;
+}
+.como-tab:hover { color: var(--tinta); }
+.como-tab[aria-selected="true"] { background: var(--acento); color: var(--sobre-acento); }
+.como-tab:focus-visible { outline: 2px solid var(--acento-2); outline-offset: 2px; }
+.como-pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.como-paso {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px;
+  background: var(--elevado); border: 1px solid var(--borde); border-radius: 12px;
+}
+.como-num {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--acento); color: var(--sobre-acento); font-weight: 800; font-size: .95rem;
+}
+.como-paso h3 { margin: 2px 0 4px; font-size: .95rem; color: var(--tinta); }
+.como-paso p { margin: 0; font-size: .86rem; line-height: 1.5; color: var(--gris); }
+.como-paso strong { color: var(--acento-2); }
+.como-paso .como-nota {
+  margin-top: 6px; padding: 6px 8px; font-size: .78rem;
+  background: var(--campo); border-left: 3px solid var(--acento); border-radius: 6px;
+}
+.como-paso-oro { border-color: var(--acento); box-shadow: 0 0 0 1px rgba(200,169,106,.25), 0 0 18px rgba(200,169,106,.12); }
+.como-cta { display: block; margin-top: 12px; text-align: center; text-decoration: none; font-weight: 700; }
+.como-ir { font-size: inherit; }
+.como [hidden] { display: none; } /* que display: grid/block no pise el atributo hidden */
+/* Pantallas medianas sin columna lateral (tablet horizontal en celular): dos pasos por fila */
+@media (min-width: 600px) and (max-width: 899px) {
+  .como-pasos { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .como-tab { transition: none; }
+}
