@@ -941,3 +941,13 @@ body.en-panel .topbar-publicar { display: none; } /* dentro del panel no hace fa
 }
 .card.dorada { border-color: rgba(200,169,106,.6); }
 .card.dorada:hover { border-color: var(--acento-2); }
+
+/* Fotos de las fichas de ejemplo: si una URL falla, queda verde bosque con ícono de cabaña */
+.thumb-demo, .hero-demo .carrusel-slide { position: relative; background: var(--superficie); }
+.thumb-demo::before, .hero-demo .carrusel-slide::before {
+  content: "🏡"; position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 2rem; opacity: .55; pointer-events: none;
+}
+.hero-demo .carrusel-slide::before { font-size: 3.4rem; }
+.thumb-demo img, .hero-demo .carrusel-slide img { position: relative; }
+.thumb-demo img.rota { visibility: hidden; }

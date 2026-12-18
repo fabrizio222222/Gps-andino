@@ -504,7 +504,7 @@
       ? `<span class="estrellas-resumen">${resumenEstrellas(p)}</span>`
       : "Sin reseñas";
     return `<li class="card ${p.disponible ? "" : "ocupada"} ${p.pinDorado ? "dorada" : ""} ${p.demo ? "demo" : ""} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
-      <div class="thumb" style="background:${p.color}">
+      <div class="thumb${p.demo ? " thumb-demo" : ""}" style="background:${p.demo ? "var(--superficie)" : p.color}">
         ${p.imagenes_url
           ? `<img src="${p.imagenes_url}" alt="${p.nombre}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
           : `${emoji(p)}<small>${p.localidad}</small>`}
@@ -580,6 +580,10 @@
     const card = e.target.closest(".card");
     if (card) seleccionar(card.dataset.id, { desdeMapa: false });
   });
+  // Foto de una ficha de ejemplo que no cargó: se oculta y queda el respaldo (verde + ícono)
+  $("#cards").addEventListener("error", (e) => {
+    if (e.target.tagName === "IMG" && e.target.closest(".thumb-demo")) e.target.classList.add("rota");
+  }, true);
   $("#cards").addEventListener("mouseover", (e) => {
     const card = e.target.closest(".card");
     if (card && window.matchMedia("(hover: hover)").matches) resaltarPin(card.dataset.id);
@@ -906,7 +910,7 @@
            <span class="carrusel-cont" aria-live="polite">1 / ${n}</span>
          </div>`
       : "";
-    return `<div class="sheet-hero carrusel${varias ? " varias" : ""}" style="background:${p.color}"
+    return `<div class="sheet-hero carrusel${varias ? " varias" : ""}${p.demo ? " hero-demo" : ""}" style="background:${p.demo ? "var(--superficie)" : p.color}"
         ${varias ? `role="region" aria-roledescription="carrusel" aria-label="Fotos de ${p.nombre}" tabindex="0"` : ""}>
         <ul class="carrusel-pista">${slides}</ul>${controles}${cerrar}
       </div>`;
