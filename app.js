@@ -122,10 +122,13 @@
       r,
       id: String(r.id),
       ficticio: !!r.is_test_property,
-      whatsapp: r.whatsapp ?? "",
-      waUrl: enlaceWhatsApp(r), // "" si no hay teléfono válido: no se muestra el botón
-      // Solo se listan aprobados; la cabaña de prueba no lleva el sello
-      verificado: r.estado_aprobacion === "aprobado" && !r.is_test_property,
+      demo: r.is_demo === true, // ficha de ejemplo (data.js): sin contacto ni sello
+      pinDorado: r.pin_dorado === true,
+      categoria: esc(r.category),
+      whatsapp: r.is_demo ? "" : r.whatsapp ?? "",
+      waUrl: r.is_demo ? "" : enlaceWhatsApp(r), // "" si no hay teléfono válido: no se muestra el botón
+      // Solo se listan aprobados; la cabaña de prueba y las fichas de ejemplo no llevan el sello
+      verificado: r.estado_aprobacion === "aprobado" && !r.is_test_property && !r.is_demo,
       actualizado: r.updated_at || r.created_at || null,
       // Reseñas y foto. Ojo: en la base la columna se llama "total_reseñas" (con ñ).
       total_resenas: Number(r["total_reseñas"] ?? r.total_resenas) || 0,
@@ -171,7 +174,18 @@
       .filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng)))
       .map(desdeFila);
     await cargarResumenResenas(lista);
-    return lista;
+    return [...lista, ...cargarDemos()];
+  }
+
+  // Fichas de ejemplo (data.js, is_demo: true). Se apagan todas con SHOW_DEMO_LISTINGS = false.
+  // Van después de los alojamientos reales; entre ellas, primero las de Pin Dorado.
+  function cargarDemos() {
+    if (window.GPS_DATA.SHOW_DEMO_LISTINGS !== true) return [];
+    return (window.GPS_DATA.demoListings || [])
+      .filter((r) => r.is_demo === true)
+      .map((r) => ({ ...r, whatsapp: null }))
+      .map(desdeFila)
+      .sort((a, b) => Number(b.pinDorado) - Number(a.pinDorado));
   }
 
   // Tabla public.resenas: id, alojamiento_id (→ properties.id), autor_nombre, puntuacion (1-5),
@@ -182,6 +196,7 @@
   // Promedio y cantidad de reseñas APROBADAS de cada alojamiento (solo dos columnas por fila).
   // Si no se pueden leer, quedan los valores de properties (estrellas_promedio / total_reseñas).
   async function cargarResumenResenas(lista) {
+    lista = lista.filter((p) => !p.demo); // las fichas de ejemplo no existen en la base
     if (!sb || !lista.length) return false;
     let data, error;
     try {
@@ -404,10 +419,10 @@
 
   const markers = {};
   function pinHtml(p) {
-    const cls = ["pin", p.modalidad === "mensual" ? "mensual" : "", p.disponible ? "" : "ocupado", activaId === p.id ? "activo" : ""].join(" ");
-    const txt = p.disponible ? `${fmtCorto(p.precio)}${unidad(p)}` : "Ocupado";
+    const cls = ["pin", p.modalidad === "mensual" ? "mensual" : "", p.disponible ? "" : "ocupado", p.pinDorado ? "dorado" : "", activaId === p.id ? "activo" : ""].join(" ");
+    const txt = p.disponible ? `${p.pinDorado ? "★ " : ""}${fmtCorto(p.precio)}${unidad(p)}` : "Ocupado";
     return `<div class="${cls}" data-pin="${p.id}">${txt}</div>
-      <div class="pin-sub ${activaId === p.id ? "activo" : ""}"><strong>${p.localidad}</strong> · ${p.paraje}</div>`;
+      <div class="pin-sub ${activaId === p.id ? "activo" : ""}"><strong>${p.localidad}</strong> · ${p.paraje}${p.demo ? ` · <em>Ejemplo</em>` : ""}</div>`;
   }
   function crearMarker(p) {
     const m = L.marker([p.lat, p.lng], {
@@ -423,7 +438,7 @@
   function refrescarPin(p) {
     const m = markers[p.id];
     m.setIcon(L.divIcon({ className: "", html: pinHtml(p), iconSize: [0, 0] }));
-    m.setZIndexOffset(activaId === p.id ? 1000 : 0);
+    m.setZIndexOffset(activaId === p.id ? 1000 : p.pinDorado ? 500 : 0);
   }
 
   // ---------- Filtros ----------
@@ -478,6 +493,8 @@
   // ---------- Render ----------
   function cardHtml(p) {
     const tags = [
+      p.pinDorado ? `<span class="tag pin-dorado">★ Pin Dorado</span>` : "",
+      p.categoria ? `<span class="tag">${p.categoria}</span>` : "",
       p.disponible ? `<span class="tag estado-ok">● Disponible</span>` : `<span class="tag estado-no">● Ocupado</span>`,
       `<span class="tag">${p.modalidad === "dia" ? "Por día" : "Mensual"}</span>`,
       p.mascotas ? `<span class="tag">🐾 Mascotas</span>` : "",
@@ -486,13 +503,14 @@
     const ratingTexto = resumenEstrellas(p)
       ? `<span class="estrellas-resumen">${resumenEstrellas(p)}</span>`
       : "Sin reseñas";
-    return `<li class="card ${p.disponible ? "" : "ocupada"} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
+    return `<li class="card ${p.disponible ? "" : "ocupada"} ${p.pinDorado ? "dorada" : ""} ${p.demo ? "demo" : ""} ${activaId === p.id ? "activa" : ""}" data-id="${p.id}">
       <div class="thumb" style="background:${p.color}">
         ${p.imagenes_url
           ? `<img src="${p.imagenes_url}" alt="${p.nombre}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
           : `${emoji(p)}<small>${p.localidad}</small>`}
       </div>
       <div class="card-body">
+        ${p.demo ? demoBadgeHtml() : ""}
         <h3>${p.nombre}</h3>
         <p class="card-loc">${p.localidad} · ${p.paraje} · ${ratingTexto}</p>
         ${p.verificado ? selloHtml() : ""}
@@ -504,6 +522,10 @@
         </div>
       </div>
     </li>`;
+  }
+
+  function demoBadgeHtml() {
+    return `<span class="badge-demo">Ejemplo · Ficha de prueba</span>`;
   }
 
   function selloHtml() {
@@ -727,7 +749,11 @@
     sheet.innerHTML = `
       ${heroHtml(p)}
       <div class="sheet-content">
-        <div class="card-tags">${p.ficticio ? `<span class="tag ficticio">Dueño de prueba</span>` : ""}${estado}
+        ${p.demo
+          ? `<div class="aviso aviso-demo" role="note">${demoBadgeHtml()}
+              <p>Esta es una ficha de ejemplo para mostrar cómo se ve tu alojamiento en GPSANDINA.</p></div>`
+          : ""}
+        <div class="card-tags">${p.pinDorado ? `<span class="tag pin-dorado">★ Pin Dorado</span>` : ""}${p.categoria ? `<span class="tag">${p.categoria}</span>` : ""}${p.ficticio ? `<span class="tag ficticio">Dueño de prueba</span>` : ""}${estado}
           <span class="tag">${esDia ? "Por día" : "Mensual"}</span></div>
         ${actualizadoHtml(p)}
         <h2>${p.nombre}</h2>
@@ -738,7 +764,10 @@
         <p class="card-loc">${p.localidad} · ${p.paraje} · Dueño: ${p.duenio}</p>
         <p class="precio-grande">${fmt(p.precio)} <span>${unidad(p)}</span></p>
         <div class="ficha-acciones">
-          ${!p.disponible
+          ${p.demo
+            ? `<span class="btn full btn-wa sin-contacto" role="button" aria-disabled="true">Sin contacto (Ficha de ejemplo)</span>
+              <button type="button" class="btn sec full demo-publicar" data-demo-publicar>Quiero publicar mi alojamiento</button>`
+            : !p.disponible
             ? `<div class="requisitos-ok bloqueado">
                 <label class="check-req">
                   <input type="checkbox" disabled aria-disabled="true">
@@ -775,13 +804,15 @@
 
         <section class="resenas" aria-labelledby="tit-resenas">
           <h4 id="tit-resenas">Experiencias de huéspedes</h4>
-          <div data-resenas-lista aria-live="polite"><p class="card-loc">Cargando reseñas…</p></div>
+          ${p.demo
+            ? `<p class="resenas-vacio">Ficha de ejemplo: acá aparecen las reseñas de los huéspedes.</p>`
+            : `<div data-resenas-lista aria-live="polite"><p class="card-loc">Cargando reseñas…</p></div>
           ${resenaEnviada.has(p.id)
             ? confirmacionResenaHtml()
             : `<details class="resena-nueva">
                 <summary>Dejar una reseña</summary>
                 ${formResenaHtml()}
-              </details>`}
+              </details>`}`}
         </section>
 
       </div>`;
@@ -789,6 +820,10 @@
     sheet.querySelector("[data-cerrar]").addEventListener("click", cerrarDetalle);
     sheet.querySelector("[data-copiar-enlace]").addEventListener("click", (e) => copiarEnlace(e.currentTarget, p));
     prepararWhatsApp(p);
+    sheet.querySelector("[data-demo-publicar]")?.addEventListener("click", () => {
+      cerrarDetalle();
+      quieroPublicar();
+    });
     sheet.querySelector("[data-ir-resenas]")?.addEventListener("click", () => {
       const animar = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       sheet.querySelector(".resenas").scrollIntoView({ behavior: animar ? "smooth" : "auto", block: "start" });
@@ -951,7 +986,7 @@
   }
 
   async function pintarResenas(p) {
-    if (!p || !sb) return;
+    if (!p || !sb || p.demo) return;
     const dibujar = (entrada) => {
       if (detalleId !== p.id) return; // se cerró o se abrió otra ficha mientras cargaba
       const el = sheet.querySelector("[data-resenas-lista]");
@@ -1148,7 +1183,8 @@
   $("#como-ir")?.addEventListener("click", irAComo);
   // "Quiero publicar" (encabezado): abre la pestaña "Para dueños" y baja hasta ella.
   // Si está abierto el panel de dueños, primero vuelve al catálogo (rutear oculta la vista).
-  $("#quiero-publicar")?.addEventListener("click", () => {
+  $("#quiero-publicar")?.addEventListener("click", quieroPublicar);
+  function quieroPublicar() {
     const tabDuenos = $("#tab-duenos");
     if (tabDuenos) elegirComo(tabDuenos);
     if (document.body.classList.contains("en-panel")) {
@@ -1157,7 +1193,7 @@
     } else {
       irAComo();
     }
-  });
+  }
 
   // ---------- Inicio ----------
   $("#count").textContent = "Cargando alojamientos…";
