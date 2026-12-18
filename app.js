@@ -373,63 +373,148 @@
     );
   }
 
+  // Selector de capas: un único botón en la esquina que despliega Calles / Satélite / Relieve
   const selectorEstilo = L.control({ position: "topleft" });
   selectorEstilo.onAdd = () => {
-    const d = L.DomUtil.create("div", "estilo-mapa");
-    d.setAttribute("role", "group");
-    d.setAttribute("aria-label", "Estilo de mapa");
-    d.innerHTML = Object.entries(ESTILOS)
-      .map(([k, e]) => `<button type="button" data-estilo-btn="${k}" aria-pressed="false" title="Mapa: ${e.nombre}"><span aria-hidden="true">${e.icono}</span>${e.nombre}</button>`)
-      .join("");
+    const d = L.DomUtil.create("div", "capas-mapa");
+    d.innerHTML = `
+      <button type="button" class="capas-btn" aria-haspopup="true" aria-expanded="false" aria-controls="capas-menu" title="Capas del mapa">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 2 8.5 12 14l10-5.5L12 3z" fill="currentColor"/><path d="m2 12.5 10 5.5 10-5.5M2 16.5 12 22l10-5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span class="sr-only">Capas del mapa</span>
+      </button>
+      <div class="capas-menu" id="capas-menu" role="group" aria-label="Estilo de mapa" hidden>
+        ${Object.entries(ESTILOS)
+          .map(([k, e]) => `<button type="button" data-estilo-btn="${k}" aria-pressed="false"><span aria-hidden="true">${e.icono}</span>${e.nombre}</button>`)
+          .join("")}
+      </div>`;
     L.DomEvent.disableClickPropagation(d);
-    d.addEventListener("click", (e) => {
+    L.DomEvent.disableScrollPropagation(d);
+    const btn = d.querySelector(".capas-btn");
+    const menu = d.querySelector(".capas-menu");
+    const abrir = (si) => { menu.hidden = !si; btn.setAttribute("aria-expanded", si); };
+    btn.addEventListener("click", () => abrir(menu.hidden));
+    menu.addEventListener("click", (e) => {
       const b = e.target.closest("[data-estilo-btn]");
-      if (b && b.dataset.estiloBtn !== estiloActual) usarEstilo(b.dataset.estiloBtn);
+      if (!b) return;
+      if (b.dataset.estiloBtn !== estiloActual) usarEstilo(b.dataset.estiloBtn);
+      abrir(false);
     });
+    // Se cierra al tocar fuera o con Escape
+    document.addEventListener("click", (e) => { if (!menu.hidden && !d.contains(e.target)) abrir(false); });
+    map.on("click movestart", () => abrir(false));
+    d.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { abrir(false); btn.focus(); } });
     return d;
   };
   selectorEstilo.addTo(map);
   usarEstilo(localStorage.getItem(LS_ESTILO) || "calles");
 
-  // Las etiquetas de paraje/barrio se agrandan al acercar
+  // ---------- Pines y agrupación ----------
+  // Lejos (zoom < 13): solo clusters o puntos compactos (color = modalidad, estrella = destacado).
+  // Cerca (zoom >= 13) o pin seleccionado: píldora con el precio compacto.
+  const ZOOM_PRECIOS = 13;
+  const conPrecios = () => map.getZoom() >= ZOOM_PRECIOS;
   function syncZoomClase() {
     const el = document.getElementById("map");
-    const z = map.getZoom();
-    el.classList.toggle("zoom-lejos", z < 11);
-    el.classList.toggle("zoom-cerca", z >= 14);
+    const antes = el.classList.contains("zoom-precios");
+    el.classList.toggle("zoom-precios", conPrecios());
+    // Al cruzar el umbral se redibujan los pines (con o sin precio)
+    if (antes !== conPrecios()) propiedades.forEach((p) => { if (markers[p.id]) refrescarPin(p); });
   }
   map.on("zoomend", syncZoomClase);
 
-  // Etiquetas de los cuatro pueblos
-  Object.entries(localidades).forEach(([nombre, c]) => {
-    L.marker([c.lat, c.lng], {
-      icon: L.divIcon({ className: "", html: `<div class="pueblo-label">${nombre}</div>`, iconSize: [0, 0] }),
-      interactive: false, keyboard: false, zIndexOffset: -1000,
-    }).addTo(map);
-  });
-
+  // Leyenda plegable: cerrada por defecto en pantallas chicas para liberar el mapa
   const leyenda = L.control({ position: "bottomleft" });
   leyenda.onAdd = () => {
-    const d = L.DomUtil.create("div", "map-legend");
-    d.innerHTML = `<div><span class="dot" style="background:var(--pin-dia)"></span>Por día</div>
-      <div><span class="dot" style="background:var(--pin-mes)"></span>Mensual</div>`;
+    const d = L.DomUtil.create("details", "map-legend");
+    d.open = document.getElementById("map").clientWidth >= 600;
+    d.innerHTML = `<summary title="Referencias del mapa"><span class="dot" style="background:var(--pin-dia)"></span><span class="dot" style="background:var(--pin-mes)"></span><span class="sr-only">Referencias</span></summary>
+      <div class="map-legend-items">
+        <div><span class="dot" style="background:var(--pin-dia)"></span>Por día</div>
+        <div><span class="dot" style="background:var(--pin-mes)"></span>Mensual</div>
+        <div><span class="estrella-ref" aria-hidden="true">★</span>Destacado</div>
+      </div>`;
+    L.DomEvent.disableClickPropagation(d);
     return d;
   };
   leyenda.addTo(map);
 
+  const ESTRELLA_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/></svg>`;
   const markers = {};
   function pinHtml(p) {
-    const cls = ["pin", p.modalidad === "mensual" ? "mensual" : "", p.disponible ? "" : "ocupado", p.pinDorado ? "dorado" : "", activaId === p.id ? "activo" : ""].join(" ");
-    const txt = p.disponible ? `${p.pinDorado ? "★ " : ""}${fmtCorto(p.precio)}${unidad(p)}` : "Ocupado";
-    return `<div class="${cls}" data-pin="${p.id}">${txt}</div>
-      <div class="pin-sub ${activaId === p.id ? "activo" : ""}"><strong>${p.localidad}</strong> · ${p.paraje}${p.demo ? ` · <em>Ejemplo</em>` : ""}</div>`;
+    const activo = activaId === p.id;
+    const mod = p.modalidad === "mensual" ? "mensual" : "";
+    if (conPrecios() || activo) {
+      const cls = ["pin", mod, p.disponible ? "" : "ocupado", p.pinDorado ? "dorado" : "", activo ? "activo" : ""].join(" ");
+      const txt = p.disponible ? `${p.pinDorado ? "★ " : ""}${fmtCorto(p.precio)}${unidad(p)}` : "Ocupado";
+      return `<div class="${cls}" data-pin="${p.id}">${txt}</div>`;
+    }
+    if (p.pinDorado) return `<div class="pin-punto estrella ${mod}" data-pin="${p.id}">${ESTRELLA_SVG}</div>`;
+    return `<div class="pin-punto ${mod}" data-pin="${p.id}"></div>`;
   }
-  function crearMarker(p) {
-    const m = L.marker([p.lat, p.lng], {
-      icon: L.divIcon({ className: "", html: pinHtml(p), iconSize: [0, 0] }),
-      title: p.nombre,
-      riseOnHover: true,
+  const iconoPin = (p) => L.divIcon({ className: "pin-icono", html: pinHtml(p), iconSize: [0, 0] });
+
+  // Popup limpio al tocar un pin: foto, nombre, precio, sello y acceso al contacto.
+  // El WhatsApp se abre desde la ficha, donde está la casilla de requisitos obligatoria.
+  function popupHtml(p) {
+    const foto = p.imagenes_url
+      ? `<img src="${p.imagenes_url}" alt="" loading="lazy" decoding="async">`
+      : `<span aria-hidden="true">${emoji(p)}</span>`;
+    const accion = p.demo
+      ? `<button type="button" class="btn sec full" data-popup-ver="${p.id}">Ver ficha de ejemplo</button>`
+      : p.waUrl
+      ? `<button type="button" class="btn full btn-wa" data-popup-wa="${p.id}">Consultar por WhatsApp</button>
+         <button type="button" class="link" data-popup-ver="${p.id}">Ver detalle</button>`
+      : `<button type="button" class="btn sec full" data-popup-ver="${p.id}">Ver detalle</button>`;
+    return `<div class="pop">
+      <div class="pop-foto" style="background:${p.demo ? "var(--elevado)" : p.color}">${foto}</div>
+      <div class="pop-body">
+        ${p.demo ? demoBadgeHtml() : ""}
+        <strong class="pop-nombre">${p.nombre}</strong>
+        <span class="pop-loc">${p.localidad} · ${p.paraje}</span>
+        <span class="precio">${fmt(p.precio)} <span>${unidad(p)}</span></span>
+        ${p.verificado ? selloHtml() : ""}
+        <div class="pop-acciones">${accion}</div>
+      </div>
+    </div>`;
+  }
+  map.on("popupopen", (e) => {
+    e.popup.getElement()?.addEventListener("click", (ev) => {
+      const ver = ev.target.closest("[data-popup-ver]");
+      const wa = ev.target.closest("[data-popup-wa]");
+      if (!ver && !wa) return;
+      map.closePopup();
+      abrirDetalle((ver || wa).dataset.popupVer || wa.dataset.popupWa);
+      // Lleva al usuario directo a la casilla de requisitos que habilita el WhatsApp
+      if (wa) requestAnimationFrame(() => {
+        const check = sheet.querySelector("[data-acepto-req]");
+        if (check) { check.scrollIntoView({ block: "center" }); check.focus({ preventScroll: true }); }
+      });
     });
+  });
+
+  // Clusters: el número se dibuja con la paleta de la marca; si adentro hay un destacado, lleva ★
+  const clusters = L.markerClusterGroup({
+    maxClusterRadius: 50,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    zoomToBoundsOnClick: true,
+    chunkedLoading: true,
+    spiderLegPolylineOptions: { weight: 1.5, color: "#C8A96A", opacity: 0.7 },
+    iconCreateFunction(c) {
+      const n = c.getChildCount();
+      const lado = n < 10 ? 38 : n < 50 ? 44 : 52;
+      const destacado = c.getAllChildMarkers().some((m) => getProp(m.options.gpsId)?.pinDorado);
+      return L.divIcon({
+        className: "cluster-icono",
+        html: `<div class="cluster" aria-label="${n} alojamientos">${n}${destacado ? `<i aria-hidden="true">★</i>` : ""}</div>`,
+        iconSize: L.point(lado, lado),
+      });
+    },
+  }).addTo(map);
+
+  function crearMarker(p) {
+    const m = L.marker([p.lat, p.lng], { icon: iconoPin(p), title: p.nombre, riseOnHover: true, gpsId: p.id });
+    m.bindPopup(() => popupHtml(p), { className: "pop-alojamiento", maxWidth: 280, minWidth: 220, autoPanPadding: [16, 16] });
     m.on("click", () => seleccionar(p.id, { desdeMapa: true }));
     markers[p.id] = m;
     return m;
@@ -437,7 +522,8 @@
 
   function refrescarPin(p) {
     const m = markers[p.id];
-    m.setIcon(L.divIcon({ className: "", html: pinHtml(p), iconSize: [0, 0] }));
+    if (!m) return;
+    m.setIcon(iconoPin(p));
     m.setZIndexOffset(activaId === p.id ? 1000 : p.pinDorado ? 500 : 0);
   }
 
@@ -547,30 +633,38 @@
     $("#empty").hidden = visibles.length > 0;
     $("#count").textContent = `${visibles.length} ${visibles.length === 1 ? "alojamiento" : "alojamientos"}`;
 
+    // Los pines van al grupo de clusters en lote (rápido aunque haya cientos de fichas)
+    const visiblesIds = new Set(visibles.map((p) => p.id));
+    const sacar = [], poner = [];
     propiedades.forEach((p) => {
       const m = markers[p.id];
-      if (visibles.includes(p)) {
-        if (!map.hasLayer(m)) m.addTo(map);
+      if (visiblesIds.has(p.id)) {
         refrescarPin(p);
-      } else if (map.hasLayer(m)) {
-        map.removeLayer(m);
+        if (!clusters.hasLayer(m)) poner.push(m);
+      } else if (clusters.hasLayer(m)) {
+        sacar.push(m);
       }
     });
+    if (sacar.length) clusters.removeLayers(sacar);
+    if (poner.length) clusters.addLayers(poner);
 
     if (encuadrar) encuadrarMapa(visibles);
   }
 
   function encuadrarMapa(visibles) {
+    map.closePopup();
     if (filtros.localidad !== "Todas" && visibles.length === 0) {
       const c = localidades[filtros.localidad];
-      map.flyTo([c.lat, c.lng], 12, { duration: 0.6 });
+      map.flyTo([c.lat, c.lng], 13, { duration: 0.6 });
       return;
     }
     // Sin resultados: volver al encuadre general de la Comarca
     if (!visibles.length) { verComarca(); return; }
     const pts = visibles.map((p) => [p.lat, p.lng]);
-    if (pts.length === 1) map.flyTo(pts[0], 13, { duration: 0.6 });
-    else map.flyToBounds(L.latLngBounds(pts).pad(0.25), { duration: 0.6, maxZoom: 13 });
+    // Con una localidad elegida se acerca más (hasta 14) para que sus clusters se abran solos
+    const maxZoom = filtros.localidad !== "Todas" ? 14 : 13;
+    if (pts.length === 1) map.flyTo(pts[0], maxZoom, { duration: 0.6 });
+    else map.flyToBounds(L.latLngBounds(pts).pad(0.2), { duration: 0.6, maxZoom });
   }
 
   // Tarjeta <-> mapa
@@ -604,7 +698,10 @@
       const card = document.querySelector(`.card[data-id="${id}"]`);
       if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } else {
-      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 13), { duration: 0.5 });
+      // Si el pin está dentro de un cluster, se abre el cluster; si no, se acerca a la zona
+      const m = markers[id];
+      if (clusters.hasLayer(m) && clusters.getVisibleParent(m) !== m) clusters.zoomToShowLayer(m);
+      else map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 13), { duration: 0.5 });
     }
   }
 

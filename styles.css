@@ -115,13 +115,10 @@ button { font: inherit; cursor: pointer; }
   .leaflet-left .leaflet-control { margin-left: 8px; }
   .leaflet-right .leaflet-control { margin-right: 8px; }
   .leaflet-touch .leaflet-bar.leaflet-control-zoom, .leaflet-bar.leaflet-control-zoom { margin: 8px 8px 0 0; }
-  #map .estilo-mapa button { padding: 5px 6px; font-size: 11px; gap: 3px; }
 }
-/* Mapa muy chico: el selector queda solo con íconos (el nombre sigue en title y para lectores) */
+/* Mapa muy chico: que la atribución no pise la leyenda */
 @container (max-width: 270px) {
-  #map .estilo-mapa button { font-size: 0; padding: 6px 8px; }
-  #map .estilo-mapa button span { font-size: 14px; }
-  #map .leaflet-bottom .map-legend { margin-bottom: 22px; } /* que no la pise la atribución */
+  #map .leaflet-bottom .map-legend { margin-bottom: 22px; }
 }
 .results { flex: 1; overflow-y: auto; padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); }
 /* Pie (Términos · Cookies): al final de la lista, en el flujo normal */
@@ -199,18 +196,43 @@ button { font: inherit; cursor: pointer; }
 .pin.activo, .leaflet-marker-icon:hover .pin.activo { transform: translate(-50%, -100%) scale(1.18); z-index: 1000; }
 .pin.pulso { animation: pulso .9s ease 2; }
 @keyframes pulso { 50% { transform: translate(-50%, -100%) scale(1.35); } }
-/* Etiqueta localidad · paraje/barrio bajo cada pin */
-.pin-sub {
-  position: absolute; left: 0; top: 0; transform: translate(-50%, 10px);
-  white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--tinta);
-  background: rgba(19,38,30,.92); border: 1px solid var(--borde); border-radius: 6px;
-  padding: 2px 6px; box-shadow: 0 1px 4px rgba(0,0,0,.35); pointer-events: none;
-  transition: font-size .15s;
+/* Pin compacto (zoom lejano): punto de color por modalidad, centrado en la ubicación */
+.pin-icono { background: none; border: 0; }
+.pin-punto {
+  position: absolute; left: 0; top: 0; width: 16px; height: 16px; transform: translate(-50%, -50%);
+  border-radius: 50%; background: var(--pin-dia); border: 2px solid var(--pin-borde);
+  box-shadow: 0 0 0 2px rgba(244,241,234,.55), 0 2px 6px rgba(0,0,0,.5);
+  transition: transform .15s ease;
 }
-.pin-sub strong { color: var(--acento); }
-.pin-sub.activo { border-color: var(--acento-2); }
-#map.zoom-lejos .pin-sub { font-size: 9.5px; padding: 1px 5px; }
-#map.zoom-cerca .pin-sub { font-size: 12.5px; padding: 3px 8px; }
+.pin-punto::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; } /* área táctil ~40px */
+.pin-punto.mensual { background: var(--pin-mes); }
+/* Destacado (Pin Dorado): estrella del color de su modalidad */
+.pin-punto.estrella {
+  width: 24px; height: 24px; background: none; border: 0; box-shadow: none;
+  filter: drop-shadow(0 0 2px rgba(244,241,234,.7)) drop-shadow(0 2px 3px rgba(0,0,0,.55));
+}
+.pin-punto.estrella svg { display: block; width: 100%; height: 100%; fill: var(--pin-dia); stroke: var(--pin-borde); stroke-width: 1.6; stroke-linejoin: round; }
+.pin-punto.estrella.mensual svg { fill: var(--pin-mes); }
+.leaflet-marker-icon:hover .pin-punto { transform: translate(-50%, -50%) scale(1.2); }
+
+/* Clusters (leaflet.markercluster): verde de la marca, borde dorado, anillo crema */
+.cluster-icono { background: none; border: 0; }
+.cluster {
+  position: relative; width: 100%; height: 100%; display: grid; place-items: center;
+  border-radius: 50%; background: #1E3A2F; color: #F4F1EA;
+  border: 2px solid #C8A96A; box-shadow: 0 0 0 4px rgba(244,241,234,.28), 0 3px 10px rgba(0,0,0,.5);
+  font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1;
+  transition: transform .15s ease;
+}
+.cluster i {
+  position: absolute; top: -6px; right: -6px; font-style: normal; font-size: 11px; line-height: 16px;
+  width: 16px; height: 16px; border-radius: 50%; background: #C8A96A; color: #1A1710;
+  box-shadow: 0 1px 3px rgba(0,0,0,.45);
+}
+.cluster-icono:hover .cluster { transform: scale(1.08); }
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-cluster-anim .leaflet-marker-icon, .leaflet-cluster-anim .leaflet-marker-shadow { transition: none; }
+}
 
 /* Zoom del mapa (+ / −): botones chicos, alineados con el selector de estilo */
 .leaflet-touch .leaflet-bar.leaflet-control-zoom,
@@ -228,29 +250,61 @@ button { font: inherit; cursor: pointer; }
 .leaflet-control-zoom a.leaflet-disabled { color: #5F7C70; background: var(--superficie); }
 .leaflet-control-zoom a:focus-visible { outline: 2px solid var(--acento-2); outline-offset: -2px; }
 
-/* Selector de estilo de mapa */
-.estilo-mapa {
-  display: flex; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; box-shadow: var(--sombra);
-  padding: 3px; gap: 2px;
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.estilo-mapa button {
-  border: 0; background: transparent; border-radius: 8px; padding: 6px 9px;
-  font-size: 12px; font-weight: 600; color: var(--tinta); display: flex; align-items: center; gap: 4px;
-}
-.estilo-mapa button:hover { background: var(--elevado); }
-.estilo-mapa button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
-/* En satélite, la leyenda y los nombres de pueblos necesitan más contraste */
-#map[data-estilo="hibrido"] .pueblo-label { background: rgba(19,38,30,.96); border-color: var(--borde-fuerte); }
 
-.pueblo-label {
-  font-size: 11px; font-weight: 700; color: var(--acento-2); background: rgba(19,38,30,.88);
-  padding: 2px 6px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, 8px);
-  pointer-events: none; border: 1px solid var(--borde);
+/* Selector de capas: un botón con ícono que despliega Calles / Satélite / Relieve */
+.capas-mapa { position: relative; }
+.capas-btn {
+  width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
+  background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde);
+  border-radius: 10px; box-shadow: var(--sombra); cursor: pointer;
 }
+.capas-btn svg { width: 18px; height: 18px; }
+.capas-btn:hover, .capas-btn[aria-expanded="true"] { background: var(--elevado); color: var(--acento-2); }
+.capas-btn:focus-visible { outline: 2px solid var(--acento-2); outline-offset: 2px; }
+.capas-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; display: grid; gap: 2px; padding: 4px; min-width: 132px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; box-shadow: var(--sombra);
+}
+.capas-menu[hidden] { display: none; }
+.capas-menu button {
+  border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; text-align: left;
+  font-size: 13px; font-weight: 600; color: var(--tinta); display: flex; align-items: center; gap: 8px; cursor: pointer;
+}
+.capas-menu button:hover { background: var(--elevado); }
+.capas-menu button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
+
+/* Leyenda plegable (cerrada en mobile): solo dos puntos hasta que se toca */
 .map-legend {
   background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde);
-  padding: 6px 8px; border-radius: 8px; font-size: 11px; box-shadow: var(--sombra);
-  line-height: 1.6;
+  border-radius: 8px; font-size: 11px; box-shadow: var(--sombra); line-height: 1.6;
+}
+.map-legend summary {
+  list-style: none; cursor: pointer; padding: 5px 7px; display: flex; align-items: center; gap: 1px;
+}
+.map-legend summary::-webkit-details-marker { display: none; }
+.map-legend[open] summary { display: none; }
+.map-legend-items { padding: 6px 8px; cursor: pointer; }
+.estrella-ref { display: inline-block; width: 10px; margin-right: 4px; color: var(--acento); font-size: 12px; text-align: center; }
+
+/* Popup del pin: foto, nombre, precio, sello y contacto */
+.pop-alojamiento .leaflet-popup-content { margin: 0; width: 240px !important; }
+.pop-alojamiento .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; }
+.pop-foto { height: 110px; display: grid; place-items: center; font-size: 2.2rem; }
+.pop-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pop-body { padding: 10px 12px 12px; display: grid; gap: 3px; justify-items: start; }
+.pop-nombre { font-size: .98rem; line-height: 1.25; }
+.pop-loc { color: var(--gris); font-size: .78rem; }
+.pop-body .precio { font-size: 1rem; }
+.pop-body .sello-verificado { font-size: .72rem; }
+.pop-acciones { width: 100%; display: grid; gap: 6px; justify-items: center; margin-top: 6px; }
+.pop-acciones .btn.full { padding: 10px; font-size: .9rem; }
+.pop-alojamiento a.leaflet-popup-close-button {
+  top: 6px; right: 6px; width: 26px; height: 26px; line-height: 24px; border-radius: 50%;
+  background: rgba(19,38,30,.8); color: var(--tinta);
 }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 
@@ -472,9 +526,8 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
 .topbar-link:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 rgba(0,0,0,.28); }
 
 /* Controles del mapa: estilo activo y zoom */
-.estilo-mapa button { transition: background .15s, transform .08s ease, box-shadow .08s ease; }
-.estilo-mapa button[aria-pressed="true"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 0 var(--canto-bosque); }
-.estilo-mapa button:active { transform: translateY(2px); box-shadow: none; }
+.capas-menu button { transition: background .15s; }
+.capas-menu button[aria-pressed="true"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 0 var(--canto-bosque); }
 .leaflet-touch .leaflet-bar.leaflet-control-zoom,
 .leaflet-bar.leaflet-control-zoom { box-shadow: 0 2px 0 var(--canto-claro), var(--sombra); }
 .leaflet-control-zoom a { transition: background .15s, box-shadow .08s ease; }
@@ -496,8 +549,8 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
 
 /* Si el sistema pide menos movimiento: sin desplazamiento al presionar */
 @media (prefers-reduced-motion: reduce) {
-  .btn, .topbar-link, .estilo-mapa button { transition: none; }
-  .btn:active:not(:disabled), .topbar-link:active, .estilo-mapa button:active { transform: none; }
+  .btn, .topbar-link, .capas-menu button { transition: none; }
+  .btn:active:not(:disabled), .topbar-link:active, .capas-menu button:active { transform: none; }
 }
 
 /* ───────── Textura sutil en los verdes de la marca ─────────
@@ -527,14 +580,14 @@ body.en-panel .filters, body.en-panel .layout, body.en-panel .testpanel { displa
 
 /* Estados activos: solo grano fino, para no ensuciar el texto chico */
 .chip[aria-pressed="true"], .chip[aria-checked="true"], .chip[aria-selected="true"],
-.estilo-mapa button[aria-pressed="true"] { background-image: var(--grano-fino); }
+.capas-menu button[aria-pressed="true"] { background-image: var(--grano-fino); }
 
 /* Interruptor de disponibilidad (panel de dueños) encendido */
 .switch input:checked + .slider { background-image: var(--grano-fino), var(--volumen); }
 
 /* Si el sistema pide más contraste, o al imprimir: colores planos */
 @media (prefers-contrast: more), print {
-  .topbar, .btn:not(.sec), .btn:not(.sec):hover:not(:disabled), .chip, .estilo-mapa button,
+  .topbar, .btn:not(.sec), .btn:not(.sec):hover:not(:disabled), .chip, .capas-menu button,
   .switch input:checked + .slider { background-image: none !important; }
 }
 
@@ -650,8 +703,6 @@ input[type="checkbox"] { accent-color: var(--acento); }
     filter: invert(1) hue-rotate(180deg) contrast(1.05);
   }
 }
-/* Nombres de los pueblos: más presencia sobre el mapa oscuro */
-.pueblo-label { border-color: rgba(200,169,106,.45); box-shadow: 0 1px 4px rgba(0,0,0,.4); letter-spacing: .2px; }
 
 /* Popups de Leaflet (si se usan): verde elevado, borde sutil, texto marfil */
 .leaflet-container .leaflet-popup-content-wrapper {
@@ -951,3 +1002,20 @@ body.en-panel .topbar-publicar { display: none; } /* dentro del panel no hace fa
 .hero-demo .carrusel-slide::before { font-size: 3.4rem; }
 .thumb-demo img, .hero-demo .carrusel-slide img { position: relative; }
 .thumb-demo img.rota { visibility: hidden; }
+
+/* ───────── Encabezado en celular (≤ 480px): sin desborde horizontal ─────────
+   Los tres botones juntos miden ~390px y antes no se podían achicar (flex: none):
+   la página quedaba más ancha que la pantalla y el zoom del mapa se iba de vista.
+   Acá bajan a su propio renglón a lo ancho, en una sola fila, y Instagram queda
+   solo con el ícono (el enlace conserva su aria-label). */
+@media (max-width: 480px) {
+  .topbar-acciones { flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
+  .topbar-ig { padding: 6px; }
+  .topbar-ig span {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+@media (max-width: 340px) {
+  .topbar-publicar, .topbar-link { padding: 5px 8px; font-size: .74rem; }
+}

@@ -62,6 +62,12 @@ if (!fs.existsSync(SUPABASE_UMD)) {
   process.exit(1);
 }
 
+const CLUSTER_DIR = path.join(ROOT, "node_modules/leaflet.markercluster/dist");
+if (!fs.existsSync(CLUSTER_DIR)) {
+  console.error("Error: no se encontró leaflet.markercluster. Corré npm install.");
+  process.exit(1);
+}
+
 const ARCHIVOS = [
   "index.html", "terminos.html", "cookies.html", "styles.css",
   "app.js", "data.js", "supabaseClient.js", "auth.js", "owner.js",
@@ -71,6 +77,8 @@ fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, "vendor"), { recursive: true });
 for (const f of ARCHIVOS) fs.copyFileSync(path.join(ROOT, f), path.join(DIST, f));
 fs.copyFileSync(SUPABASE_UMD, path.join(DIST, "vendor/supabase.js"));
+fs.copyFileSync(path.join(CLUSTER_DIR, "leaflet.markercluster.js"), path.join(DIST, "vendor/leaflet.markercluster.js"));
+fs.copyFileSync(path.join(CLUSTER_DIR, "MarkerCluster.css"), path.join(DIST, "vendor/MarkerCluster.css"));
 fs.writeFileSync(path.join(DIST, "config.js"), `window.GPS_ENV = ${JSON.stringify(publicas)};\n`);
 
-console.log(`Build OK → dist/ (${ARCHIVOS.length + 2} archivos)`);
+console.log(`Build OK → dist/ (${ARCHIVOS.length + 4} archivos)`);

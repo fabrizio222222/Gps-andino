@@ -38,6 +38,15 @@ const RUTAS = {
     tipo: ".js",
     datos: fs.readFileSync(path.join(ROOT, "node_modules/@supabase/supabase-js/dist/umd/supabase.js")),
   }),
+  // Agrupación de pines del mapa (leaflet.markercluster): JS + CSS estructural
+  "/vendor/leaflet.markercluster.js": () => ({
+    tipo: ".js",
+    datos: fs.readFileSync(path.join(ROOT, "node_modules/leaflet.markercluster/dist/leaflet.markercluster.js")),
+  }),
+  "/vendor/MarkerCluster.css": () => ({
+    tipo: ".css",
+    datos: fs.readFileSync(path.join(ROOT, "node_modules/leaflet.markercluster/dist/MarkerCluster.css")),
+  }),
 };
 
 const TYPES = {
